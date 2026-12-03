@@ -16,17 +16,15 @@ import org.example.novyru.Domain.Exceptions.User.InvalidCredentialsException;
 import org.example.novyru.Domain.Exceptions.User.InvalidRegistrationException;
 
 import org.example.novyru.Domain.Interfaces.Repositories.IUserRepository;
-import org.example.novyru.Domain.Interfaces.Rules.IUserRules;
-
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import java.util.Locale;
 
+@Service
 @RequiredArgsConstructor
 public class UserService {
 
     private final IUserRepository userRepository;
-    private final IUserRules userRules;
     private final UserDtoMapper userDtoMapper;
 
     private static final int BCRYPT_COST = 12;
@@ -46,13 +44,6 @@ public class UserService {
             String email = dto.getEmail() == null
                     ? null
                     : normalizeEmail(dto.getEmail());
-
-            // Validate using Domain rules.
-            userRules.validateRegistration(
-                    dto.getName(),
-                    email,
-                    dto.getPassword()
-            );
 
             // Hash the plaintext password.
             String passwordHash = BCrypt.withDefaults()

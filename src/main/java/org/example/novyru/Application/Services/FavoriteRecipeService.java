@@ -3,18 +3,18 @@ package org.example.novyru.Application.Services;
 import lombok.RequiredArgsConstructor;
 
 import org.example.novyru.Domain.Interfaces.Repositories.IFavoriteRecipeRepository;
-import org.example.novyru.Domain.Interfaces.Rules.IFavoriteRecipeRules;
 
+import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
 
+@Service
 @RequiredArgsConstructor
 public class FavoriteRecipeService {
 
     private final IFavoriteRecipeRepository favoriteRepository;
-    private final IFavoriteRecipeRules favoriteRules;
     private final ExternalRecipeService externalRecipeService;
 
     private final JsonMapper jsonMapper =
@@ -22,9 +22,6 @@ public class FavoriteRecipeService {
 
     // SAVE EXTERNAL RECIPE AS A FAVORITE
     public void addFavorite(int userId, int recipeId) {
-
-        favoriteRules.validateId(userId, "User ID");
-        favoriteRules.validateId(recipeId, "Recipe ID");
 
         // Step 1: Fetch the full recipe from the external API.
         Map<String, Object> recipe =
@@ -41,34 +38,27 @@ public class FavoriteRecipeService {
                 recipeJson
         );
 
-        favoriteRules.requireAdded(
-                added,
-                userId,
-                recipeId
-        );
+        // Step 4: Validate the addition.
+        if (!added) {
+            throw new RuntimeException("Failed to add favorite recipe.");
+        }
     }
 
     // REMOVE FAVORITE
     public void removeFavorite(int userId, int recipeId) {
-        favoriteRules.validateId(userId, "User ID");
-        favoriteRules.validateId(recipeId, "Recipe ID");
 
         boolean removed = favoriteRepository.removeFavorite(
                 userId,
                 recipeId
         );
 
-        favoriteRules.requireRemoved(
-                removed,
-                userId,
-                recipeId
-        );
+        if (!removed) {
+            throw new RuntimeException("Failed to remove favorite recipe.");
+        }
     }
 
     // CHECK FAVORITE
     public boolean isFavorite(int userId, int recipeId) {
-        favoriteRules.validateId(userId, "User ID");
-        favoriteRules.validateId(recipeId, "Recipe ID");
 
         return favoriteRepository.isFavorite(
                 userId,
@@ -78,7 +68,6 @@ public class FavoriteRecipeService {
 
     // GET ONLY FAVORITE IDS
     public List<Integer> getFavoriteRecipeIds(int userId) {
-        favoriteRules.validateId(userId, "User ID");
 
         return favoriteRepository
                 .findFavoriteRecipeIdsByUserId(userId);
@@ -86,7 +75,6 @@ public class FavoriteRecipeService {
 
     // GET FULL SAVED RECIPE OBJECTS
     public List<Object> getFavoriteRecipes(int userId) {
-        favoriteRules.validateId(userId, "User ID");
 
         return favoriteRepository
                 .findFavoriteRecipeJsonByUserId(userId)

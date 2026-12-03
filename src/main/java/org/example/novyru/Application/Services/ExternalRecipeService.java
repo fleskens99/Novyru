@@ -4,9 +4,10 @@ package org.example.novyru.Application.Services;
 import org.example.novyru.Application.DTOs.RecipeDto;
 import org.example.novyru.Application.DTOs.RecipeResponseDto;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
@@ -15,20 +16,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-@Component
+@Service
 public class ExternalRecipeService {
 
     private final RestClient restClient;
 
-    public ExternalRecipeService(
-            @Value("${external.api.key}") String apiKey
-    ) {
-        this.restClient = RestClient.builder()
+    @Autowired
+    public ExternalRecipeService(@Value("${external.api.key}") String apiKey) {
+        this(apiKey, RestClient.builder());
+    }
+
+    public ExternalRecipeService(String apiKey, RestClient.Builder builder) {
+        this.restClient = builder
                 .baseUrl("https://recipeapi.io/api/v1")
-                .defaultHeader(
-                        "Authorization",
-                        "Bearer " + apiKey
-                )
+                .defaultHeader("Authorization", "Bearer " + apiKey)
                 .build();
     }
 
