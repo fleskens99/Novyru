@@ -1,0 +1,46 @@
+package org.example.novyru.ApiTests;
+
+import org.example.novyru.Application.Controllers.*;
+import org.example.novyru.Application.DTOs.RecipeDto;
+import org.example.novyru.Application.Services.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import java.util.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@ExtendWith(MockitoExtension.class)
+class RecipeEndpointTest {
+    @Mock private RecipeService recipes;
+    @Mock private FavoriteRecipeService favorites;
+    private MockMvc mvc;
+    @BeforeEach void setup() {
+        mvc = MockMvcBuilders.standaloneSetup(new RecipeController(recipes),new FavoriteController(favorites)).build();
+    }
+    @Test void recipesReturnExpectedJson() throws Exception {
+        RecipeDto dto = new RecipeDto();
+        dto.setId(42);
+        dto.setName("Tomato soup");
+        when(recipes.getRecipes()).thenReturn(List.of(dto));
+        mvc.perform(get("/api/recipes")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(42)).andExpect(jsonPath("$[0].name").value("Tomato soup"));
+    }
+    @Test void emptyRecipesReturnEmptyArray() throws Exception {
+        when(recipes.getRecipes()).thenReturn(List.of());
+        mvc.perform(get("/api/recipes")).andExpect(status().isOk()).andExpect(content().json("[]"));
+    }
+    @Test void fullFavoritesReturnNestedRecipeData() throws Exception {
+        when(favorites.getFavoriteRecipes(1)).thenReturn(List.of(Map.of("id",42,"ingredients",List.of(Map.of("name","Tomato")))));
+        mvc.perform(get("/api/users/1/favorites/recipes")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(42)).andExpect(jsonPath("$[0].ingredients[0].name").value("Tomato"));
+    }
+    @Test void noFavoritesReturnsEmptyArray() throws Exception {
+        when(favorites.getFavoriteRecipes(1)).thenReturn(List.of());
+        mvc.perform(get("/api/users/1/favorites/recipes")).andExpect(status().isOk()).andExpect(content().json("[]"));
+    }
+}

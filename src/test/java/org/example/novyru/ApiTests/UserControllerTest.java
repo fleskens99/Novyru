@@ -1,0 +1,72 @@
+package org.example.novyru.ApiTests;
+
+import org.example.novyru.Application.Controllers.UserController;
+import org.example.novyru.Application.DTOs.UserDTOs.*;
+import org.example.novyru.Application.Exceptions.ApiExceptionHandler;
+import org.example.novyru.Application.Services.UserService;
+import org.example.novyru.Domain.Exceptions.User.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@ExtendWith(MockitoExtension.class)
+class UserControllerTest {
+    @Mock private UserService service;
+    private MockMvc mvc;
+    private static final String REGISTER = "{\"name\":\"Alex\",\"email\":\"alex@example.com\",\"password\":\"ExamplePassword123\"}";
+    private static final String LOGIN = "{\"email\":\"alex@example.com\",\"password\":\"ExamplePassword123\"}";
+    @BeforeEach void setup() {
+        mvc = MockMvcBuilders.standaloneSetup(new UserController(service))
+                .setControllerAdvice(new ApiExceptionHandler()).build();
+    }
+    @Test void registrationReturns201WithoutPassword() throws Exception {
+        when(service.registerUser(any(RegisterUserDto.class))).thenReturn(new UserResponseDto(null,"Alex","alex@example.com"));
+        mvc.perform(post("/api/users").contentType(MediaType.APPLICATION_JSON).content(REGISTER))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("Alex"))
+                .andExpect(jsonPath("$.email").value("alex@example.com"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist()).andExpect(jsonPath("$.password").doesNotExist());
+    }
+    @Test
+    void duplicateEmailReturns409() throws Exception {
+        when(service.registerUser(any(RegisterUserDto.class)))
+                .thenThrow(new DuplicateEmailException(
+                        "Please use another email address."
+                ));
+
+        mvc.perform(post("/api/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(REGISTER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Email is already registered. Please use another email address."
+                ));
+    }
+    @Test void missingRequestBodyReturns400() throws Exception {
+        mvc.perform(post("/api/users").contentType(MediaType.APPLICATION_JSON)).andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+    @Test void loginReturns200WithoutPassword() throws Exception {
+        when(service.loginUser(any(LoginUserDto.class))).thenReturn(new UserResponseDto(1,"Alex","alex@example.com"));
+        mvc.perform(post("/api/users/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist()).andExpect(jsonPath("$.password").doesNotExist());
+    }
+    @Test void wrongCredentialsReturn401() throws Exception {
+        when(service.loginUser(any(LoginUserDto.class))).thenThrow(new InvalidCredentialsException("Please try again."));
+        mvc.perform(post("/api/users/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.message").value("Invalid email or password."));
+    }
+    @Test void malformedLoginJsonReturns400() throws Exception {
+        mvc.perform(post("/api/users/login").contentType(MediaType.APPLICATION_JSON).content("{invalid"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+}
