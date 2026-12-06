@@ -15,6 +15,16 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
+
+import java.io.IOException;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 
 import java.util.List;
 import java.util.Map;
@@ -130,6 +140,65 @@ class ExternalRecipeServiceTest {
         expectGet("/recipes/42?lang=en", withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 
         assertDetailFailure(HttpStatus.BAD_GATEWAY, "Could not retrieve the recipe from the external API.");
+    }
+
+    @Test
+    void constructsServiceUsingTheDefaultRestClientBuilder() {
+        assertNotNull(new ExternalRecipeService("test-key"));
+    }
+
+    @Test
+    void keepsStringKeysAndSkipsNonStringKeysInRecipeDetails() {
+        RestClient.Builder builder = mock(RestClient.Builder.class, RETURNS_DEEP_STUBS);
+
+        RestClient client = builder
+                .baseUrl("https://recipeapi.io/api/v1")
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer test-key")
+                .build();
+
+        Map<Object, Object> providerRecipe = Map.of(
+                "id", 42L,
+                "name", "Tomato soup",
+                7, "ignored"
+        );
+
+        when(client.get()
+                .uri("/recipes/{id}?lang=en", 42)
+                .retrieve()
+                .body(Map.class))
+                .thenReturn(Map.of("data", providerRecipe));
+
+        ExternalRecipeService serviceWithMockClient =
+                new ExternalRecipeService("test-key", builder);
+
+        assertEquals(
+                Map.of("id", 42L, "name", "Tomato soup"),
+                serviceWithMockClient.getRecipeById(42)
+        );
+    }
+
+    @Test
+    void propagatesProviderServerErrorWhenListingRecipes() {
+        expectGet("/recipes?lang=en", withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+        HttpServerErrorException failure =
+                assertThrows(HttpServerErrorException.class, () -> service.getRecipes());
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, failure.getStatusCode());
+    }
+
+    @Test
+    void propagatesConnectionFailureWhenListingRecipes() {
+        expectGet("/recipes?lang=en", withException(new IOException("Connection reset")));
+
+        assertThrows(ResourceAccessException.class, () -> service.getRecipes());
+    }
+
+    @Test
+    void propagatesConnectionFailureWhenRetrievingRecipeDetails() {
+        expectGet("/recipes/42?lang=en", withException(new IOException("Connection reset")));
+
+        assertThrows(ResourceAccessException.class, () -> service.getRecipeById(42));
     }
 
     private void expectGet(String path, ResponseCreator response) {
