@@ -15,6 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.SQLException;
 import java.util.Optional;
@@ -39,9 +40,11 @@ public class UserRepository implements IUserRepository {
 
     // FIND USER BY EMAIL
     @Override
+    @Transactional(readOnly = true)
     public Optional<User> findByEmail(String email) {
 
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+
         CriteriaQuery<UserEntity> query =
                 cb.createQuery(UserEntity.class);
 
@@ -52,7 +55,8 @@ public class UserRepository implements IUserRepository {
 
         return entityManager.createQuery(query)
                 .setMaxResults(1)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .findFirst()
                 .map(userMapper::toModel);
     }

@@ -4,6 +4,7 @@ import org.example.novyru.Domain.Models.User;
 import org.example.novyru.Infrastructure.Entities.UserEntity;
 
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 
 @Mapper(
@@ -16,6 +17,7 @@ public interface UserMapper {
     User toModel(UserEntity entity);
 
     // Domain Model -> Database Entity
+    @Mapping(target = "id", ignore = true)
     UserEntity toEntity(User model);
 
 }
