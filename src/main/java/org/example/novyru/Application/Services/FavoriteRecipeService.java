@@ -5,10 +5,12 @@ import lombok.RequiredArgsConstructor;
 import org.example.novyru.Domain.Interfaces.Repositories.IFavoriteRecipeRepository;
 
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Async;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 @RequiredArgsConstructor
@@ -21,27 +23,26 @@ public class FavoriteRecipeService {
             JsonMapper.builder().build();
 
     // SAVE EXTERNAL RECIPE AS A FAVORITE
-    public void addFavorite(int userId, int recipeId) {
+    @Async
+    public CompletableFuture<Void> addFavorite(int userId, int recipeId) {
 
-        // Step 1: Fetch the full recipe from the external API.
         Map<String, Object> recipe =
                 externalRecipeService.getRecipeById(recipeId);
 
-        // Step 2: Convert the recipe to JSON.
         String recipeJson =
                 jsonMapper.writeValueAsString(recipe);
 
-        // Step 3: Store it in MySQL for this user.
         boolean added = favoriteRepository.addFavorite(
                 userId,
                 recipeId,
                 recipeJson
         );
 
-        // Step 4: Validate the addition.
         if (!added) {
             throw new RuntimeException("Failed to add favorite recipe.");
         }
+
+        return CompletableFuture.completedFuture(null);
     }
 
     // REMOVE FAVORITE
@@ -60,10 +61,7 @@ public class FavoriteRecipeService {
     // CHECK FAVORITE
     public boolean isFavorite(int userId, int recipeId) {
 
-        return favoriteRepository.isFavorite(
-                userId,
-                recipeId
-        );
+        return favoriteRepository.isFavorite(userId, recipeId);
     }
 
     // GET ONLY FAVORITE IDS
@@ -79,9 +77,7 @@ public class FavoriteRecipeService {
         return favoriteRepository
                 .findFavoriteRecipeJsonByUserId(userId)
                 .stream()
-                .map(json ->
-                        jsonMapper.readValue(json, Object.class)
-                )
+                .map(json -> jsonMapper.readValue(json, Object.class))
                 .toList();
     }
 }

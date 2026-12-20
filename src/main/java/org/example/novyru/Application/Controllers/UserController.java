@@ -1,8 +1,13 @@
 package org.example.novyru.Application.Controllers;
 
+import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+
 import lombok.RequiredArgsConstructor;
 
 import org.example.novyru.Application.Services.UserService;
+
 import org.example.novyru.Application.DTOs.UserDTOs.RegisterUserDto;
 import org.example.novyru.Application.DTOs.UserDTOs.LoginUserDto;
 import org.example.novyru.Application.DTOs.UserDTOs.UserResponseDto;
@@ -20,12 +25,16 @@ public class UserController {
 
     // POST /api/users
     // Creates a new user account
+
     @PostMapping
     public ResponseEntity<UserResponseDto> registerUser(
-            @RequestBody RegisterUserDto dto
+
+            @Valid @RequestBody RegisterUserDto dto
+
     ) {
 
-        UserResponseDto user = userService.registerUser(dto);
+        UserResponseDto user =
+                userService.registerUser(dto);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -33,13 +42,35 @@ public class UserController {
     }
 
     // POST /api/users/login
-    // Verifies a user's login credentials
+    // Verifies the user's login credentials
+
     @PostMapping("/login")
     public ResponseEntity<UserResponseDto> loginUser(
-            @RequestBody LoginUserDto dto
+
+            @Valid @RequestBody LoginUserDto dto,
+
+            HttpServletRequest request
+
     ) {
 
-        UserResponseDto user = userService.loginUser(dto);
+        UserResponseDto user =
+                userService.loginUser(dto);
+
+        // Replace any previous login session
+
+        HttpSession previousSession =
+                request.getSession(false);
+
+        if (previousSession != null) {
+            previousSession.invalidate();
+        }
+
+        // Store the authenticated user ID on the server
+
+        request.getSession(true).setAttribute(
+                "authenticatedUserId",
+                user.getId()
+        );
 
         return ResponseEntity.ok(user);
     }

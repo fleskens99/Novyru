@@ -1,4 +1,3 @@
-
 package org.example.novyru.Application.Controllers;
 
 import lombok.RequiredArgsConstructor;
@@ -12,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 @RestController
 @RequestMapping("/api/users/{userId}/favorites")
@@ -20,16 +20,12 @@ public class FavoriteController {
 
     private final FavoriteRecipeService favoriteRecipeService;
 
-
     @PostMapping
     public ResponseEntity<Void> addFavorite(
             @PathVariable int userId,
             @RequestBody AddFavoriteRequestDto dto
     ) {
-        favoriteRecipeService.addFavorite(
-                userId,
-                dto.recipeId()
-        );
+        favoriteRecipeService.addFavorite(userId, dto.recipeId());
 
         URI location = URI.create(
                 "/api/users/" + userId
@@ -39,16 +35,12 @@ public class FavoriteController {
         return ResponseEntity.created(location).build();
     }
 
-
     @DeleteMapping("/{recipeId}")
     public ResponseEntity<Void> removeFavorite(
             @PathVariable int userId,
             @PathVariable int recipeId
     ) {
-        favoriteRecipeService.removeFavorite(
-                userId,
-                recipeId
-        );
+        favoriteRecipeService.removeFavorite(userId, recipeId);
 
         return ResponseEntity.noContent().build();
     }
@@ -61,12 +53,12 @@ public class FavoriteController {
                 favoriteRecipeService.getFavoriteRecipeIds(userId)
         );
     }
-
+    
     @GetMapping("/recipes")
-    public ResponseEntity<List<Object>> getFavoriteRecipes(
+    public Callable<ResponseEntity<List<Object>>> getFavoriteRecipes(
             @PathVariable int userId
     ) {
-        return ResponseEntity.ok(
+        return () -> ResponseEntity.ok(
                 favoriteRecipeService.getFavoriteRecipes(userId)
         );
     }
@@ -76,13 +68,12 @@ public class FavoriteController {
             @PathVariable int userId,
             @PathVariable int recipeId
     ) {
+        boolean favorite = favoriteRecipeService.isFavorite(
+                userId, recipeId
+        );
+
         return ResponseEntity.ok(
-                new FavoriteStatusResponseDto(
-                        favoriteRecipeService.isFavorite(
-                                userId,
-                                recipeId
-                        )
-                )
+                new FavoriteStatusResponseDto(favorite)
         );
     }
 }

@@ -9,6 +9,10 @@ import org.example.novyru.Application.DTOs.UserDTOs.RegisterUserDto;
 import org.example.novyru.Application.DTOs.UserDTOs.UserResponseDto;
 import org.example.novyru.Application.Mappers.UserDtoMapper;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.validation.annotation.Validated;
+
 import org.example.novyru.Domain.Models.User;
 
 import org.example.novyru.Domain.Exceptions.User.DuplicateEmailException;
@@ -22,6 +26,7 @@ import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
+@Validated
 public class UserService {
 
     private final IUserRepository userRepository;
@@ -30,7 +35,10 @@ public class UserService {
     private static final int BCRYPT_COST = 12;
 
     // REGISTER USER
-    public UserResponseDto registerUser(RegisterUserDto dto) {
+    public UserResponseDto registerUser(
+            @NotNull(message = "Registration data is required.")
+            @Valid RegisterUserDto dto
+    ) {
 
         try {
             // Validate registration DTO.
@@ -93,7 +101,10 @@ public class UserService {
     }
 
     // LOGIN USER
-    public UserResponseDto loginUser(LoginUserDto dto) {
+    public UserResponseDto loginUser(
+            @NotNull(message = "Login data is required.")
+            @Valid LoginUserDto dto
+    ) {
 
         try {
             // Validate login input.
