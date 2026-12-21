@@ -85,7 +85,11 @@ class RecipeEndpointTest {
                         )
                 )));
 
-        mvc.perform(get("/api/users/1/favorites/recipes"))
+        var result = mvc.perform(get("/api/users/1/favorites/recipes"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mvc.perform(asyncDispatch(result))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(42))
                 .andExpect(jsonPath("$[0].ingredients[0].name")
@@ -97,7 +101,11 @@ class RecipeEndpointTest {
         when(favorites.getFavoriteRecipes(1))
                 .thenReturn(List.of());
 
-        mvc.perform(get("/api/users/1/favorites/recipes"))
+        var result = mvc.perform(get("/api/users/1/favorites/recipes"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mvc.perform(asyncDispatch(result))
                 .andExpect(status().isOk())
                 .andExpect(content().json("[]"));
     }

@@ -48,7 +48,6 @@ public class UserController {
     public ResponseEntity<UserResponseDto> loginUser(
 
             @Valid @RequestBody LoginUserDto dto,
-
             HttpServletRequest request
 
     ) {
@@ -73,5 +72,23 @@ public class UserController {
         );
 
         return ResponseEntity.ok(user);
+    }
+
+    // POST /api/users/logout
+    // Ends the authenticated user's session
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logoutUser(
+            HttpServletRequest request
+    ) {
+
+        HttpSession session =
+                request.getSession(false);
+
+        if (session != null) {
+            session.invalidate();
+        }
+
+        return ResponseEntity.noContent().build();
     }
 }

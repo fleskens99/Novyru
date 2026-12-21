@@ -1,6 +1,7 @@
 package org.example.novyru.ServiceTests;
 
 import org.example.novyru.Application.DTOs.RecipeDto;
+import org.example.novyru.Application.DTOs.RecipeResponseDto;
 import org.example.novyru.Application.Services.ExternalRecipeService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -199,6 +201,72 @@ class ExternalRecipeServiceTest {
         expectGet("/recipes/42?lang=en", withException(new IOException("Connection reset")));
 
         assertThrows(ResourceAccessException.class, () -> service.getRecipeById(42));
+    }
+
+    @Test
+    void returnsPaginatedRecipesWithMetadata() {
+        // Arrange
+        expectPageGet(json("""
+                {
+                    "data": [{"id": 42, "name": "Tomato soup"}],
+                    "meta": {"current_page": 2, "last_page": 3, "per_page": 9, "total": 25}
+                }
+                """));
+
+        // Act
+        RecipeResponseDto response = service.getRecipesPage(2, 9);
+
+        // Assert
+        assertEquals(1, response.getData().size());
+        assertEquals(42, response.getData().getFirst().getId());
+        assertEquals(2, response.getMeta().getCurrentPage());
+        assertEquals(3, response.getMeta().getLastPage());
+        assertEquals(9, response.getMeta().getPerPage());
+        assertEquals(25L, response.getMeta().getTotal());
+    }
+
+    @Test
+    void rejectsPaginatedResponseWithoutBody() {
+        expectPageGet(withNoContent());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class, () -> service.getRecipesPage(2, 9));
+
+        assertEquals(HttpStatus.BAD_GATEWAY, exception.getStatusCode());
+    }
+
+    @Test
+    void rejectsPaginatedResponseWithoutData() {
+        expectPageGet(json("""
+                {"meta": {"current_page": 2}}
+                """));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class, () -> service.getRecipesPage(2, 9));
+
+        assertEquals(HttpStatus.BAD_GATEWAY, exception.getStatusCode());
+    }
+
+    @Test
+    void rejectsPaginatedResponseWithoutMetadata() {
+        expectPageGet(json("""
+                {"data": []}
+                """));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class, () -> service.getRecipesPage(2, 9));
+
+        assertEquals(HttpStatus.BAD_GATEWAY, exception.getStatusCode());
+    }
+
+    private void expectPageGet(ResponseCreator response) {
+        server.expect(request -> assertEquals("/api/v1/recipes", request.getURI().getPath()))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-key"))
+                .andExpect(queryParam("lang", "en"))
+                .andExpect(queryParam("page", "2"))
+                .andExpect(queryParam("per_page", "9"))
+                .andRespond(response);
     }
 
     private void expectGet(String path, ResponseCreator response) {

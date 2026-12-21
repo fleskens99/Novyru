@@ -257,6 +257,26 @@ class UserServiceTest {
         assertSame(databaseError, exception.getCause());
     }
 
+    @Test
+    void registerUser_WithNullEmail_ShouldPassNullToMapper() {
+        // Arrange
+        // Direct service calls do not run Spring's @Valid validation.
+        RegisterUserDto dto = createRegistrationDto(NAME, null, PASSWORD);
+        UserDtoMapper mapper = mock(UserDtoMapper.class);
+        UserService service = new UserService(userRepository, mapper);
+        User user = new User(0, NAME, null, "unused-hash");
+        RuntimeException failure = new IllegalArgumentException("Email is required");
+
+        when(mapper.toModel(same(dto), isNull(), anyString())).thenReturn(user);
+        when(userRepository.save(user)).thenThrow(failure);
+
+        // Act & Assert
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class, () -> service.registerUser(dto));
+
+        assertSame(failure, exception.getCause());
+    }
+
     // ==========================================
     // LOGIN TESTS
     // ==========================================
