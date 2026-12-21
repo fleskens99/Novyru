@@ -10,8 +10,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -57,8 +62,32 @@ class UserControllerTest {
         when(service.loginUser(any(LoginUserDto.class))).thenReturn(new UserResponseDto(1,"Alex","alex@example.com"));
         mvc.perform(post("/api/users/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.passwordHash").doesNotExist()).andExpect(jsonPath("$.password").doesNotExist());
+                .andExpect(jsonPath("$.passwordHash").doesNotExist()).andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(request().sessionAttribute("authenticatedUserId", 1));
     }
+    @Test
+    void loginWithExistingSessionShouldReplaceSession() throws Exception {
+        // Arrange
+        MockHttpSession previousSession = new MockHttpSession();
+        previousSession.setAttribute("authenticatedUserId", 2);
+
+        when(service.loginUser(any(LoginUserDto.class)))
+                .thenReturn(new UserResponseDto(1, "Alex", "alex@example.com"));
+
+        // Act
+        MvcResult result = mvc.perform(post("/api/users/login")
+                        .session(previousSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(LOGIN))
+                .andExpect(status().isOk())
+                .andExpect(request().sessionAttribute("authenticatedUserId", 1))
+                .andReturn();
+
+        // Assert
+        assertTrue(previousSession.isInvalid());
+        assertNotSame(previousSession, result.getRequest().getSession(false));
+    }
+
     @Test void wrongCredentialsReturn401() throws Exception {
         when(service.loginUser(any(LoginUserDto.class))).thenThrow(new InvalidCredentialsException("Please try again."));
         mvc.perform(post("/api/users/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN))
@@ -67,6 +96,33 @@ class UserControllerTest {
     @Test void malformedLoginJsonReturns400() throws Exception {
         mvc.perform(post("/api/users/login").contentType(MediaType.APPLICATION_JSON).content("{invalid"))
                 .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void logoutWithExistingSessionShouldInvalidateSession() throws Exception {
+        // Arrange
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("authenticatedUserId", 1);
+
+        // Act
+        mvc.perform(post("/api/users/logout").session(session))
+                .andExpect(status().isNoContent());
+
+        // Assert
+        assertTrue(session.isInvalid());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void logoutWithoutSessionShouldReturn204() throws Exception {
+        // Act
+        MvcResult result = mvc.perform(post("/api/users/logout"))
+                .andExpect(status().isNoContent())
+                .andReturn();
+
+        // Assert
+        assertNull(result.getRequest().getSession(false));
         verifyNoInteractions(service);
     }
 }
