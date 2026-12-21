@@ -45,7 +45,6 @@ class UserServiceTest {
 
     @BeforeEach
     void setUp() {
-        // Use the actual generated MapStruct mapper.
         userDtoMapper = Mappers.getMapper(UserDtoMapper.class);
 
         userService = new UserService(
@@ -58,12 +57,38 @@ class UserServiceTest {
     // HELPERS
     // ==========================================
 
+    private RegisterUserDto createRegistrationDto(
+            String name,
+            String email,
+            String password
+    ) {
+        RegisterUserDto dto = new RegisterUserDto();
+
+        dto.setName(name);
+        dto.setEmail(email);
+        dto.setPassword(password);
+
+        return dto;
+    }
+
     private RegisterUserDto validRegistration() {
-        return new RegisterUserDto(
+        return createRegistrationDto(
                 NAME,
                 EMAIL,
                 PASSWORD
         );
+    }
+
+    private LoginUserDto createLoginDto(
+            String email,
+            String password
+    ) {
+        LoginUserDto dto = new LoginUserDto();
+
+        dto.setEmail(email);
+        dto.setPassword(password);
+
+        return dto;
     }
 
     private String createPasswordHash() {
@@ -87,12 +112,15 @@ class UserServiceTest {
     @Test
     void registerUser_WithValidData_ShouldSaveUser() {
 
+        // Arrange
         when(userRepository.save(any(User.class)))
                 .thenReturn(true);
 
+        // Act
         UserResponseDto result =
                 userService.registerUser(validRegistration());
 
+        // Assert
         assertNotNull(result);
         assertEquals(NAME, result.getName());
         assertEquals(EMAIL, result.getEmail());
@@ -101,13 +129,38 @@ class UserServiceTest {
     }
 
     @Test
-    void registerUser_ShouldHashPasswordBeforeSaving() {
+    void registerUser_ShouldSaveCorrectNameAndEmail() {
 
+        // Arrange
         when(userRepository.save(any(User.class)))
                 .thenReturn(true);
 
+        // Act
         userService.registerUser(validRegistration());
 
+        // Assert
+        ArgumentCaptor<User> captor =
+                ArgumentCaptor.forClass(User.class);
+
+        verify(userRepository).save(captor.capture());
+
+        User savedUser = captor.getValue();
+
+        assertEquals(NAME, savedUser.getName());
+        assertEquals(EMAIL, savedUser.getEmail());
+    }
+
+    @Test
+    void registerUser_ShouldHashPasswordBeforeSaving() {
+
+        // Arrange
+        when(userRepository.save(any(User.class)))
+                .thenReturn(true);
+
+        // Act
+        userService.registerUser(validRegistration());
+
+        // Assert
         ArgumentCaptor<User> captor =
                 ArgumentCaptor.forClass(User.class);
 
@@ -116,6 +169,7 @@ class UserServiceTest {
         String savedHash =
                 captor.getValue().getPasswordHash();
 
+        assertNotNull(savedHash);
         assertNotEquals(PASSWORD, savedHash);
 
         assertTrue(
@@ -128,20 +182,24 @@ class UserServiceTest {
     }
 
     @Test
-    void registerUser_ShouldNormalizeNameAndEmail() {
+    void registerUser_ShouldReturnNormalizedNameAndEmail() {
 
+        // Arrange
         when(userRepository.save(any(User.class)))
                 .thenReturn(true);
 
-        RegisterUserDto dto = new RegisterUserDto(
+        RegisterUserDto dto = createRegistrationDto(
                 "  Alex  ",
                 "  ALEX@EXAMPLE.COM  ",
                 PASSWORD
         );
 
+        // Act
         UserResponseDto result =
                 userService.registerUser(dto);
 
+        // Assert
+        assertNotNull(result);
         assertEquals(NAME, result.getName());
         assertEquals(EMAIL, result.getEmail());
     }
@@ -149,18 +207,23 @@ class UserServiceTest {
     @Test
     void registerUser_WithDuplicateEmail_ShouldThrowException() {
 
+        // Arrange
         when(userRepository.save(any(User.class)))
                 .thenReturn(false);
 
+        // Act & Assert
         assertThrows(
                 DuplicateEmailException.class,
                 () -> userService.registerUser(validRegistration())
         );
+
+        verify(userRepository).save(any(User.class));
     }
 
     @Test
     void registerUser_WithNullDto_ShouldThrowException() {
 
+        // Act & Assert
         assertThrows(
                 InvalidRegistrationException.class,
                 () -> userService.registerUser(null)
@@ -172,23 +235,46 @@ class UserServiceTest {
     @Test
     void registerUser_WhenDatabaseFails_ShouldThrowException() {
 
+        // Arrange
         RuntimeException databaseError =
                 new RuntimeException("Database unavailable");
 
         when(userRepository.save(any(User.class)))
                 .thenThrow(databaseError);
 
+        // Act
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
                 () -> userService.registerUser(validRegistration())
         );
 
+        // Assert
         assertEquals(
                 "Registration could not be completed.",
                 exception.getMessage()
         );
 
         assertSame(databaseError, exception.getCause());
+    }
+
+    @Test
+    void registerUser_WithNullEmail_ShouldPassNullToMapper() {
+        // Arrange
+        // Direct service calls do not run Spring's @Valid validation.
+        RegisterUserDto dto = createRegistrationDto(NAME, null, PASSWORD);
+        UserDtoMapper mapper = mock(UserDtoMapper.class);
+        UserService service = new UserService(userRepository, mapper);
+        User user = new User(0, NAME, null, "unused-hash");
+        RuntimeException failure = new IllegalArgumentException("Email is required");
+
+        when(mapper.toModel(same(dto), isNull(), anyString())).thenReturn(user);
+        when(userRepository.save(user)).thenThrow(failure);
+
+        // Act & Assert
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class, () -> service.registerUser(dto));
+
+        assertSame(failure, exception.getCause());
     }
 
     // ==========================================
@@ -198,6 +284,7 @@ class UserServiceTest {
     @Test
     void loginUser_WithValidCredentials_ShouldLogin() {
 
+        // Arrange
         User user = createLoginUser();
 
         when(user.getName()).thenReturn(NAME);
@@ -206,18 +293,27 @@ class UserServiceTest {
         when(userRepository.findByEmail(EMAIL))
                 .thenReturn(Optional.of(user));
 
-        UserResponseDto result = userService.loginUser(
-                new LoginUserDto(EMAIL, PASSWORD)
+        LoginUserDto dto = createLoginDto(
+                EMAIL,
+                PASSWORD
         );
 
+        // Act
+        UserResponseDto result =
+                userService.loginUser(dto);
+
+        // Assert
         assertNotNull(result);
         assertEquals(NAME, result.getName());
         assertEquals(EMAIL, result.getEmail());
+
+        verify(userRepository).findByEmail(EMAIL);
     }
 
     @Test
     void loginUser_ShouldNormalizeEmail() {
 
+        // Arrange
         User user = createLoginUser();
 
         when(user.getName()).thenReturn(NAME);
@@ -226,13 +322,17 @@ class UserServiceTest {
         when(userRepository.findByEmail(EMAIL))
                 .thenReturn(Optional.of(user));
 
-        UserResponseDto result = userService.loginUser(
-                new LoginUserDto(
-                        "  ALEX@EXAMPLE.COM  ",
-                        PASSWORD
-                )
+        LoginUserDto dto = createLoginDto(
+                "  ALEX@EXAMPLE.COM  ",
+                PASSWORD
         );
 
+        // Act
+        UserResponseDto result =
+                userService.loginUser(dto);
+
+        // Assert
+        assertNotNull(result);
         assertEquals(EMAIL, result.getEmail());
 
         verify(userRepository).findByEmail(EMAIL);
@@ -241,42 +341,53 @@ class UserServiceTest {
     @Test
     void loginUser_WithWrongPassword_ShouldThrowException() {
 
+        // Arrange
         User user = createLoginUser();
 
         when(userRepository.findByEmail(EMAIL))
                 .thenReturn(Optional.of(user));
 
+        LoginUserDto dto = createLoginDto(
+                EMAIL,
+                "WrongPassword123!"
+        );
+
+        // Act & Assert
         assertThrows(
                 InvalidCredentialsException.class,
-                () -> userService.loginUser(
-                        new LoginUserDto(
-                                EMAIL,
-                                "WrongPassword123!"
-                        )
-                )
+                () -> userService.loginUser(dto)
         );
+
+        verify(userRepository).findByEmail(EMAIL);
     }
 
     @Test
     void loginUser_WithUnknownEmail_ShouldThrowException() {
 
-        when(userRepository.findByEmail("unknown@example.com"))
+        // Arrange
+        String unknownEmail = "unknown@example.com";
+
+        when(userRepository.findByEmail(unknownEmail))
                 .thenReturn(Optional.empty());
 
+        LoginUserDto dto = createLoginDto(
+                unknownEmail,
+                PASSWORD
+        );
+
+        // Act & Assert
         assertThrows(
                 InvalidCredentialsException.class,
-                () -> userService.loginUser(
-                        new LoginUserDto(
-                                "unknown@example.com",
-                                PASSWORD
-                        )
-                )
+                () -> userService.loginUser(dto)
         );
+
+        verify(userRepository).findByEmail(unknownEmail);
     }
 
     @Test
     void loginUser_WithNullDto_ShouldThrowException() {
 
+        // Act & Assert
         assertThrows(
                 InvalidCredentialsException.class,
                 () -> userService.loginUser(null)
@@ -288,11 +399,52 @@ class UserServiceTest {
     @Test
     void loginUser_WithEmptyEmail_ShouldThrowException() {
 
+        // Arrange
+        LoginUserDto dto = createLoginDto(
+                "",
+                PASSWORD
+        );
+
+        // Act & Assert
         assertThrows(
                 InvalidCredentialsException.class,
-                () -> userService.loginUser(
-                        new LoginUserDto("", PASSWORD)
-                )
+                () -> userService.loginUser(dto)
+        );
+
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void loginUser_WithNullEmail_ShouldThrowException() {
+
+        // Arrange
+        LoginUserDto dto = createLoginDto(
+                null,
+                PASSWORD
+        );
+
+        // Act & Assert
+        assertThrows(
+                InvalidCredentialsException.class,
+                () -> userService.loginUser(dto)
+        );
+
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void loginUser_WithBlankEmail_ShouldThrowException() {
+
+        // Arrange
+        LoginUserDto dto = createLoginDto(
+                "   ",
+                PASSWORD
+        );
+
+        // Act & Assert
+        assertThrows(
+                InvalidCredentialsException.class,
+                () -> userService.loginUser(dto)
         );
 
         verifyNoInteractions(userRepository);
@@ -301,11 +453,34 @@ class UserServiceTest {
     @Test
     void loginUser_WithEmptyPassword_ShouldThrowException() {
 
+        // Arrange
+        LoginUserDto dto = createLoginDto(
+                EMAIL,
+                ""
+        );
+
+        // Act & Assert
         assertThrows(
                 InvalidCredentialsException.class,
-                () -> userService.loginUser(
-                        new LoginUserDto(EMAIL, "")
-                )
+                () -> userService.loginUser(dto)
+        );
+
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void loginUser_WithNullPassword_ShouldThrowException() {
+
+        // Arrange
+        LoginUserDto dto = createLoginDto(
+                EMAIL,
+                null
+        );
+
+        // Act & Assert
+        assertThrows(
+                InvalidCredentialsException.class,
+                () -> userService.loginUser(dto)
         );
 
         verifyNoInteractions(userRepository);
@@ -314,19 +489,25 @@ class UserServiceTest {
     @Test
     void loginUser_WhenDatabaseFails_ShouldThrowException() {
 
+        // Arrange
         RuntimeException databaseError =
                 new RuntimeException("Database unavailable");
 
         when(userRepository.findByEmail(EMAIL))
                 .thenThrow(databaseError);
 
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
-                () -> userService.loginUser(
-                        new LoginUserDto(EMAIL, PASSWORD)
-                )
+        LoginUserDto dto = createLoginDto(
+                EMAIL,
+                PASSWORD
         );
 
+        // Act
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> userService.loginUser(dto)
+        );
+
+        // Assert
         assertEquals(
                 "Login could not be completed.",
                 exception.getMessage()
@@ -335,4 +516,3 @@ class UserServiceTest {
         assertSame(databaseError, exception.getCause());
     }
 }
-

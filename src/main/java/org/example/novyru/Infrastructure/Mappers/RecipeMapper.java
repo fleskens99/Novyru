@@ -4,6 +4,7 @@ import org.example.novyru.Domain.Models.Recipe;
 import org.example.novyru.Infrastructure.Entities.RecipeEntity;
 
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 
 @Mapper(
@@ -14,5 +15,8 @@ public interface RecipeMapper {
 
     Recipe toModel(RecipeEntity entity);
 
-    RecipeEntity toEntity(Recipe Model);
+    @Mapping(target = "source", ignore = true)
+    @Mapping(target = "createdBy", ignore = true)
+    @Mapping(target = "externalId", ignore = true)
+    RecipeEntity toEntity(Recipe model);
 }

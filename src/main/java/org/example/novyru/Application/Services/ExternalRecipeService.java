@@ -108,4 +108,37 @@ public class ExternalRecipeService {
             );
         }
     }
+    public RecipeResponseDto getRecipesPage(
+            int page,
+            int perPage
+    ) {
+
+        RecipeResponseDto response = restClient
+
+                .get()
+
+                .uri(uriBuilder -> uriBuilder
+                        .path("/recipes")
+                        .queryParam("lang", "en")
+                        .queryParam("page", page)
+                        .queryParam("per_page", perPage)
+                        .build()
+                )
+
+                .retrieve()
+
+                .body(RecipeResponseDto.class);
+
+        if (response == null
+                || response.getData() == null
+                || response.getMeta() == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Invalid paginated recipe response from external API."
+            );
+        }
+
+        return response;
+    }
 }
