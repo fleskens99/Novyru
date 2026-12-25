@@ -1,4 +1,3 @@
-
 package org.example.novyru.ApiTests;
 
 import org.example.novyru.Application.Controllers.FavoriteController;
@@ -16,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.mockito.Mockito.*;
 
@@ -55,14 +55,23 @@ class FavoriteRecipeApiTest {
     void addFavorite_WithValidRequest_ShouldReturn201()
             throws Exception {
 
-        mockMvc.perform(post(BASE_URL)
+        CompletableFuture<Void> saved = new CompletableFuture<>();
+        when(favoriteRecipeService.addFavorite(USER_ID, RECIPE_ID))
+                .thenReturn(saved);
+
+        var result = mockMvc.perform(post(BASE_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                     "recipeId": 10
                                 }
                                 """))
+                .andExpect(request().asyncStarted())
+                .andReturn();
 
+        saved.complete(null);
+
+        mockMvc.perform(asyncDispatch(result))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(
                         "Location",

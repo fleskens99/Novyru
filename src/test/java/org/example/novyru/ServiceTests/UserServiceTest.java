@@ -233,7 +233,7 @@ class UserServiceTest {
     }
 
     @Test
-    void registerUser_WhenDatabaseFails_ShouldThrowException() {
+    void registerUser_WhenDatabaseFails_ShouldPropagateException() {
 
         // Arrange
         RuntimeException databaseError =
@@ -243,38 +243,42 @@ class UserServiceTest {
                 .thenThrow(databaseError);
 
         // Act
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
                 () -> userService.registerUser(validRegistration())
         );
 
-        // Assert
-        assertEquals(
-                "Registration could not be completed.",
-                exception.getMessage()
-        );
-
-        assertSame(databaseError, exception.getCause());
+        assertSame(databaseError, exception);
     }
 
     @Test
-    void registerUser_WithNullEmail_ShouldPassNullToMapper() {
-        // Arrange
-        // Direct service calls do not run Spring's @Valid validation.
+    void registerUser_WithNullEmail_ShouldRejectBeforeSaving() {
         RegisterUserDto dto = createRegistrationDto(NAME, null, PASSWORD);
-        UserDtoMapper mapper = mock(UserDtoMapper.class);
-        UserService service = new UserService(userRepository, mapper);
-        User user = new User(0, NAME, null, "unused-hash");
-        RuntimeException failure = new IllegalArgumentException("Email is required");
 
-        when(mapper.toModel(same(dto), isNull(), anyString())).thenReturn(user);
-        when(userRepository.save(user)).thenThrow(failure);
+        assertThrows(InvalidRegistrationException.class,
+                () -> userService.registerUser(dto));
 
-        // Act & Assert
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class, () -> service.registerUser(dto));
+        verifyNoInteractions(userRepository);
+    }
 
-        assertSame(failure, exception.getCause());
+    @Test
+    void registerUser_WithBlankName_ShouldRejectBeforeSaving() {
+        RegisterUserDto dto = createRegistrationDto(" ", EMAIL, PASSWORD);
+
+        assertThrows(InvalidRegistrationException.class,
+                () -> userService.registerUser(dto));
+
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void registerUser_WithNullPassword_ShouldRejectBeforeSaving() {
+        RegisterUserDto dto = createRegistrationDto(NAME, EMAIL, null);
+
+        assertThrows(InvalidRegistrationException.class,
+                () -> userService.registerUser(dto));
+
+        verifyNoInteractions(userRepository);
     }
 
     // ==========================================
@@ -487,7 +491,16 @@ class UserServiceTest {
     }
 
     @Test
-    void loginUser_WhenDatabaseFails_ShouldThrowException() {
+    void loginUser_WithBlankPassword_ShouldRejectBeforeLookup() {
+        LoginUserDto dto = createLoginDto(EMAIL, "   ");
+
+        assertThrows(InvalidCredentialsException.class, () -> userService.loginUser(dto));
+
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void loginUser_WhenDatabaseFails_ShouldPropagateException() {
 
         // Arrange
         RuntimeException databaseError =
@@ -502,17 +515,11 @@ class UserServiceTest {
         );
 
         // Act
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
                 () -> userService.loginUser(dto)
         );
 
-        // Assert
-        assertEquals(
-                "Login could not be completed.",
-                exception.getMessage()
-        );
-
-        assertSame(databaseError, exception.getCause());
+        assertSame(databaseError, exception);
     }
 }

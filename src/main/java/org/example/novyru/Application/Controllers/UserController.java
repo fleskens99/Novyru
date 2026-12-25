@@ -1,19 +1,14 @@
 package org.example.novyru.Application.Controllers;
 
-import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-
-import org.example.novyru.Application.Services.UserService;
-
-import org.example.novyru.Application.DTOs.UserDTOs.RegisterUserDto;
 import org.example.novyru.Application.DTOs.UserDTOs.LoginUserDto;
+import org.example.novyru.Application.DTOs.UserDTOs.RegisterUserDto;
 import org.example.novyru.Application.DTOs.UserDTOs.UserResponseDto;
-
+import org.example.novyru.Application.Services.UserService;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -23,72 +18,33 @@ public class UserController {
 
     private final UserService userService;
 
-    // POST /api/users
-    // Creates a new user account
-
     @PostMapping
-    public ResponseEntity<UserResponseDto> registerUser(
-
-            @Valid @RequestBody RegisterUserDto dto
-
-    ) {
-
-        UserResponseDto user =
-                userService.registerUser(dto);
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(user);
+    @ResponseStatus(HttpStatus.CREATED)
+    public UserResponseDto registerUser(@Valid @RequestBody RegisterUserDto dto) {
+        return userService.registerUser(dto);
     }
-
-    // POST /api/users/login
-    // Verifies the user's login credentials
 
     @PostMapping("/login")
-    public ResponseEntity<UserResponseDto> loginUser(
+    public UserResponseDto loginUser(@Valid @RequestBody LoginUserDto dto, HttpServletRequest request) {
+        UserResponseDto user = userService.loginUser(dto);
 
-            @Valid @RequestBody LoginUserDto dto,
-            HttpServletRequest request
+        invalidateSession(request);
+        request.getSession(true).setAttribute("authenticatedUserId", user.getId());
 
-    ) {
-
-        UserResponseDto user =
-                userService.loginUser(dto);
-
-        // Replace any previous login session
-
-        HttpSession previousSession =
-                request.getSession(false);
-
-        if (previousSession != null) {
-            previousSession.invalidate();
-        }
-
-        // Store the authenticated user ID on the server
-
-        request.getSession(true).setAttribute(
-                "authenticatedUserId",
-                user.getId()
-        );
-
-        return ResponseEntity.ok(user);
+        return user;
     }
 
-    // POST /api/users/logout
-    // Ends the authenticated user's session
-
     @PostMapping("/logout")
-    public ResponseEntity<Void> logoutUser(
-            HttpServletRequest request
-    ) {
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logoutUser(HttpServletRequest request) {
+        invalidateSession(request);
+    }
 
-        HttpSession session =
-                request.getSession(false);
+    private void invalidateSession(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
 
         if (session != null) {
             session.invalidate();
         }
-
-        return ResponseEntity.noContent().build();
     }
 }
