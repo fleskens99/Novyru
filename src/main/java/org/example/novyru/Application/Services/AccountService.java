@@ -1,19 +1,13 @@
 package org.example.novyru.Application.Services;
 
 import lombok.RequiredArgsConstructor;
-
 import org.example.novyru.Application.DTOs.UserDTOs.AccountResponseDto;
-
-import org.example.novyru.Application.Mappers.RecipeDtoMapper;
-import org.example.novyru.Application.Mappers.UserDtoMapper;
-
+import org.example.novyru.Application.Mappers.AccountDtoMapper;
 import org.example.novyru.Domain.Interfaces.Repositories.IFavoriteRecipeRepository;
 import org.example.novyru.Domain.Interfaces.Repositories.IRecipeRepository;
 import org.example.novyru.Domain.Interfaces.Repositories.IUserRepository;
-
 import org.example.novyru.Domain.Models.Recipe;
 import org.example.novyru.Domain.Models.User;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,74 +20,53 @@ import java.util.List;
 public class AccountService {
 
     private final IUserRepository userRepository;
-
     private final IRecipeRepository recipeRepository;
-
     private final IFavoriteRecipeRepository favoriteRepository;
-
-    private final UserDtoMapper userDtoMapper;
-
-    private final RecipeDtoMapper recipeDtoMapper;
+    private final AccountDtoMapper accountDtoMapper;
 
     @Transactional(readOnly = true)
     public AccountResponseDto getAccount(int userId) {
-
-        // Retrieve user information
-
-        User user = userRepository.findById(userId)
-
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "User not found."
-                ));
-
-        // Retrieve recipes created by the user
-
-        List<Recipe> recipes =
-                recipeRepository.findCreatedRecipesByUserId(
-                        userId
-                );
-
-        // Calculate the number of created recipes
-
-        int recipesCreated = recipes.size();
-
-        // Calculate the number of favorited recipes
-
-        int recipesFavorited = favoriteRepository
-
-                .findFavoriteRecipeIdsByUserId(userId)
-                .size();
-
-        // Calculate total preparation and cooking minutes
-
-        long totalMinutes = recipes.stream()
-
-                .mapToLong(recipe ->
-                        (long) recipe.getPrepTime()
-                                + recipe.getCookTime()
-                )
-
-                .sum();
-
-        // Create the statistics response
+        User user = getUser(userId);
+        List<Recipe> recipes = getCreatedRecipes(userId);
+        int favoriteCount = getFavoriteCount(userId);
 
         AccountResponseDto.Statistics statistics =
-                new AccountResponseDto.Statistics(
-                        recipesCreated,
-                        recipesFavorited,
-                        totalMinutes
-                );
+                calculateStatistics(recipes, favoriteCount);
 
-        // Return the complete account information
+        return accountDtoMapper.toResponse(user, statistics, recipes);
+    }
 
-        return new AccountResponseDto(
+    private User getUser(int userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found."
+                ));
+    }
 
-                userDtoMapper.toResponse(user),
+    private List<Recipe> getCreatedRecipes(int userId) {
+        return recipeRepository.findCreatedRecipesByUserId(userId);
+    }
 
-                statistics,
+    private int getFavoriteCount(int userId) {
+        return favoriteRepository
+                .findFavoriteRecipeIdsByUserId(userId)
+                .size();
+    }
 
-                recipeDtoMapper.toDtos(recipes)
+    private AccountResponseDto.Statistics calculateStatistics(
+            List<Recipe> recipes, int favoriteCount) {
+
+        return new AccountResponseDto.Statistics(
+                recipes.size(),
+                favoriteCount,
+                calculateTotalMinutes(recipes)
         );
+    }
+
+    private long calculateTotalMinutes(List<Recipe> recipes) {
+        return recipes.stream()
+                .mapToLong(recipe ->
+                        (long) recipe.getPrepTime() + recipe.getCookTime())
+                .sum();
     }
 }

@@ -1,50 +1,34 @@
 package org.example.novyru.Application.Services;
 
+import lombok.RequiredArgsConstructor;
 import org.example.novyru.Application.DTOs.RecipeDto;
 import org.example.novyru.Application.DTOs.RecipeResponseDto;
-
-import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 @Service
+@RequiredArgsConstructor
 public class RecipeService {
 
     private final ExternalRecipeService externalRecipeApi;
 
-    public RecipeService(
-            ExternalRecipeService externalRecipeApi
-    ) {
-        this.externalRecipeApi = externalRecipeApi;
-    }
-
-    // Existing method
-
     @Async
     public CompletableFuture<List<RecipeDto>> getRecipes() {
-
-        List<RecipeDto> recipes =
-                externalRecipeApi.getRecipes();
-
-        return CompletableFuture.completedFuture(recipes);
+        return CompletableFuture.completedFuture(externalRecipeApi.getRecipes());
     }
 
-    // Paginated recipes
-
     @Async
-    public CompletableFuture<RecipeResponseDto> getRecipesPage(
-            int page,
-            int perPage
-    ) {
+    public CompletableFuture<RecipeResponseDto> getRecipesPage(int page, int perPage) {
+        if (page < 1 || perPage < 1 || perPage > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Invalid pagination parameters.");
+        }
 
-        RecipeResponseDto response =
-                externalRecipeApi.getRecipesPage(
-                        page,
-                        perPage
-                );
-
-        return CompletableFuture.completedFuture(response);
+        return CompletableFuture.completedFuture(externalRecipeApi.getRecipesPage(page, perPage));
     }
 }
