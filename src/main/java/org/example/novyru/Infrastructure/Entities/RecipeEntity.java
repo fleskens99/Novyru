@@ -22,12 +22,8 @@ public class RecipeEntity {
     private String name;
     private String description;
 
-    @OneToMany(fetch = FetchType.LAZY)
-    @JoinColumn(
-            name = "recipe_id",
-            insertable = false,
-            updatable = false
-    )
+    @OneToMany(cascade = CascadeType.PERSIST)
+    @JoinColumn(name = "recipe_id", nullable = false)
     @OrderBy("id ASC")
     private List<IngredientEntity> ingredients;
 

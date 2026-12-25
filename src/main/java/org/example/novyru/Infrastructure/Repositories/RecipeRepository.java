@@ -7,11 +7,13 @@ import lombok.RequiredArgsConstructor;
 import org.example.novyru.Domain.Interfaces.Repositories.IRecipeRepository;
 import org.example.novyru.Domain.Models.Recipe;
 import org.example.novyru.Infrastructure.Entities.RecipeEntity;
+import org.example.novyru.Infrastructure.Entities.UserEntity;
 import org.example.novyru.Infrastructure.Mappers.RecipeMapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.OptionalInt;
 
 @Repository
 @RequiredArgsConstructor
@@ -21,6 +23,21 @@ public class RecipeRepository implements IRecipeRepository {
     private EntityManager entityManager;
 
     private final RecipeMapper recipeMapper;
+
+    @Override
+    @Transactional
+    public OptionalInt createPersonal(int userId, Recipe recipe) {
+        UserEntity owner = entityManager.find(UserEntity.class, (long) userId);
+        if (owner == null) {
+            return OptionalInt.empty();
+        }
+
+        RecipeEntity entity = recipeMapper.toEntity(recipe);
+        entity.setCreatedBy(owner);
+        entity.setSource("USER");
+        entityManager.persist(entity);
+        return OptionalInt.of(entity.getId());
+    }
 
     @Override
     @Transactional(readOnly = true)

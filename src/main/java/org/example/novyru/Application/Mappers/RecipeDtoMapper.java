@@ -4,7 +4,9 @@ package org.example.novyru.Application.Mappers;
 import org.example.novyru.Application.DTOs.RecipeDto;
 import org.example.novyru.Domain.Models.Recipe;
 
+import org.example.novyru.Application.DTOs.CreateRecipeRequest;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 import java.util.List;
 
 @Mapper(
@@ -12,6 +14,9 @@ import java.util.List;
         uses = {IngredientDtoMapper.class}
 )
 public interface RecipeDtoMapper {
+
+    @Mapping(target = "servings", constant = "1")
+    Recipe fromCreateRequest(CreateRecipeRequest request);
 
     // DTO -> Domain Model
     Recipe toModel(RecipeDto dto);
