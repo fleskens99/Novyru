@@ -15,7 +15,9 @@ import java.util.List;
 )
 public interface RecipeDtoMapper {
 
-    @Mapping(target = "servings", constant = "1")
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "imageUrl", ignore = true)
+    @Mapping(target = "cookTime", ignore = true)
     Recipe fromCreateRequest(CreateRecipeRequest request);
 
     // DTO -> Domain Model

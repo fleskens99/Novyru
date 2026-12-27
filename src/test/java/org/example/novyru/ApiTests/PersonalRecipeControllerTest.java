@@ -19,13 +19,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class PersonalRecipeControllerTest {
 
     private static final String URL = "/api/recipes";
-    private static final String DELETE_URL = URL + "/{recipeId}";
+    private static final String ITEM_URL = URL + "/{recipeId}";
     private static final String SESSION_KEY = "authenticatedUserId";
     private static final String BODY = """
             {
@@ -142,7 +143,7 @@ class PersonalRecipeControllerTest {
     @Test
     @Order(7)
     void deletesRecipeForSessionUserAndReturnsNoContent() throws Exception {
-        mvc.perform(delete(DELETE_URL, 42).sessionAttr(SESSION_KEY, 7))
+        mvc.perform(delete(ITEM_URL, 42).sessionAttr(SESSION_KEY, 7))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
@@ -155,7 +156,7 @@ class PersonalRecipeControllerTest {
         doThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED))
                 .when(service).delete(null, 42);
 
-        mvc.perform(delete(DELETE_URL, 42))
+        mvc.perform(delete(ITEM_URL, 42))
                 .andExpect(status().isUnauthorized());
 
         verify(service).delete(null, 42);
@@ -168,7 +169,7 @@ class PersonalRecipeControllerTest {
         doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST))
                 .when(service).delete(7, recipeId);
 
-        mvc.perform(delete(DELETE_URL, recipeId).sessionAttr(SESSION_KEY, 7))
+        mvc.perform(delete(ITEM_URL, recipeId).sessionAttr(SESSION_KEY, 7))
                 .andExpect(status().isBadRequest());
 
         verify(service).delete(7, recipeId);
@@ -177,7 +178,7 @@ class PersonalRecipeControllerTest {
     @Test
     @Order(10)
     void rejectsNonNumericRecipeIdBeforeCallingService() throws Exception {
-        mvc.perform(delete(DELETE_URL, "abc").sessionAttr(SESSION_KEY, 7))
+        mvc.perform(delete(ITEM_URL, "abc").sessionAttr(SESSION_KEY, 7))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(service);
@@ -190,7 +191,7 @@ class PersonalRecipeControllerTest {
                 .when(service).delete(7, 42);
 
         // A query parameter cannot override the logged-in user.
-        mvc.perform(delete(DELETE_URL, 42)
+        mvc.perform(delete(ITEM_URL, 42)
                         .sessionAttr(SESSION_KEY, 7)
                         .param("userId", "99"))
                 .andExpect(status().isNotFound());
@@ -204,9 +205,90 @@ class PersonalRecipeControllerTest {
         doThrow(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR))
                 .when(service).delete(7, 42);
 
-        mvc.perform(delete(DELETE_URL, 42).sessionAttr(SESSION_KEY, 7))
+        mvc.perform(delete(ITEM_URL, 42).sessionAttr(SESSION_KEY, 7))
                 .andExpect(status().isInternalServerError());
 
         verify(service).delete(7, 42);
     }
+
+    // Edit a personal recipe
+    @Test
+    @Order(13)
+    void updateUsesSessionOwnerAndPathIdAndReturnsNoContent() throws Exception {
+        String body = """
+                {
+                  "name":"Soup", "description":"Lunch", "difficulty":"Medium",
+                  "meal_type":"Dinner", "prep_time":12, "servings":4,
+                  "ingredients":[{"name":"Tomato","quantity":2,"unit":"kg"}],
+                  "instructions":["Chop", "Blend"]
+                }
+                """;
+
+        mvc.perform(put(ITEM_URL, 42).sessionAttr(SESSION_KEY, 7).param("userId", "99")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        var captor = ArgumentCaptor.forClass(CreateRecipeRequest.class);
+        verify(service).update(eq(7), eq(42), captor.capture());
+        var request = captor.getValue();
+        assertEquals("Soup", request.name());
+        assertEquals("Dinner", request.mealType());
+        assertEquals(12, request.prepTime().intValue());
+        assertEquals(4, request.servings().intValue());
+        assertEquals("Tomato", request.ingredients().getFirst().name());
+        assertEquals(List.of("Chop", "Blend"), request.instructions());
+    }
+
+    @Test
+    @Order(14)
+    void updateWithoutSessionReturnsUnauthorized() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED))
+                .when(service).update(isNull(), eq(42), any(CreateRecipeRequest.class));
+
+        mvc.perform(put(ITEM_URL, 42).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @Order(15)
+    void rejectsInvalidEditsBeforeCallingService() throws Exception {
+        for (String invalid : List.of(
+                BODY.replace("200", "-1"),
+                BODY.replaceFirst("Pasta", " "),
+                BODY.replace("Boil water.", " "),
+                BODY.replaceFirst("[{]", "{\"servings\":0,"),
+                BODY.replaceFirst("[{]", "{\"prep_time\":-1,"),
+                "{")) {
+            mvc.perform(put(ITEM_URL, 42).sessionAttr(SESSION_KEY, 7)
+                            .contentType(MediaType.APPLICATION_JSON).content(invalid))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @Order(16)
+    void updateRejectsNonNumericIdAndNonJsonContent() throws Exception {
+        mvc.perform(put(ITEM_URL, "abc").sessionAttr(SESSION_KEY, 7)
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(ITEM_URL, 42).sessionAttr(SESSION_KEY, 7)
+                        .contentType(MediaType.TEXT_PLAIN).content(BODY))
+                .andExpect(status().isUnsupportedMediaType());
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @Order(17)
+    @ValueSource(ints = {400, 404, 500})
+    void updateReturnsServiceErrorStatus(int code) throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.valueOf(code)))
+                .when(service).update(eq(7), eq(42), any(CreateRecipeRequest.class));
+
+        mvc.perform(put(ITEM_URL, 42).sessionAttr(SESSION_KEY, 7)
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().is(code));
+    }
+
 }

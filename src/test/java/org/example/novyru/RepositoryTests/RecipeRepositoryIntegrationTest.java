@@ -262,6 +262,120 @@ class RecipeRepositoryIntegrationTest {
         assertEquals("external-42", saved.getExternalId());
     }
 
+    // Edit a personal recipe
+    @Test
+    @Order(11)
+    void ownerUpdatesRecipeAndReplacesIngredientsWithoutChangingOwnership() {
+        int owner = saveUser("owner@example.test");
+        int id = savePersonalRecipe(owner, "Pasta");
+        var oldIds = ingredientIdsFor(id);
+        var original = em.find(RecipeEntity.class, id);
+        original.setCookTime(18);
+        original.setImageUrl("soup.jpg");
+        em.flush();
+        em.clear();
+
+        Recipe changes = recipe("Tomato soup");
+        changes.setDescription("Quick lunch");
+        changes.setDifficulty("Medium");
+        changes.setMealType("Lunch");
+        changes.setPrepTime(12);
+        changes.setServings(4);
+        changes.setInstructions(List.of("Chop", "Blend"));
+        changes.setIngredients(List.of(ingredient("Tomato", 2.5, "kg")));
+
+        assertTrue(repository.updatePersonal(owner, id, changes));
+        em.flush();
+        em.clear();
+
+        RecipeEntity saved = em.find(RecipeEntity.class, id);
+        assertEquals((long) owner, saved.getCreatedBy().getId().longValue());
+        assertEquals("USER", saved.getSource());
+        assertNull(saved.getExternalId());
+        assertEquals(18, saved.getCookTime());
+        assertEquals("soup.jpg", saved.getImageUrl());
+        assertEquals("Tomato soup", saved.getName());
+        assertEquals("Quick lunch", saved.getDescription());
+        assertEquals("Medium", saved.getDifficulty());
+        assertEquals("Lunch", saved.getMealType());
+        assertEquals(12, saved.getPrepTime());
+        assertEquals(4, saved.getServings());
+        assertEquals(changes.getInstructions(), saved.getInstructions());
+        assertEquals(1, saved.getIngredients().size());
+        var tomato = saved.getIngredients().getFirst();
+        assertEquals("Tomato", tomato.getName());
+        assertEquals(2.5, tomato.getQuantity());
+        assertEquals("kg", tomato.getUnit());
+        for (int oldId : oldIds) {
+            assertNull(em.find(IngredientEntity.class, oldId));
+        }
+        assertEquals(1L, countRows(RecipeEntity.class));
+    }
+
+    @Test
+    @Order(12)
+    void anotherUserCannotEditRecipeOrIngredients() {
+        int owner = saveUser("owner@example.test");
+        int other = saveUser("other@example.test");
+        int id = savePersonalRecipe(owner, "Pasta");
+        var originalIds = ingredientIdsFor(id);
+
+        assertFalse(repository.updatePersonal(other, id, recipe("Changed")));
+        em.flush();
+        em.clear();
+
+        assertEquals("Pasta", em.find(RecipeEntity.class, id).getName());
+        assertEquals(originalIds, ingredientIdsFor(id));
+    }
+
+    @Test
+    @Order(13)
+    void editingMissingRecipeDoesNotInsertAnything() {
+        int owner = saveUser("owner@example.test");
+        assertFalse(repository.updatePersonal(owner, Integer.MAX_VALUE, recipe("New")));
+        em.flush();
+        assertEquals(0L, countRows(RecipeEntity.class));
+        assertEquals(0L, countRows(IngredientEntity.class));
+    }
+
+    @Test
+    @Order(14)
+    void cannotEditAnExternalRecipe() {
+        int owner = saveUser("owner@example.test");
+        var external = new RecipeEntity();
+        external.setSource("API");
+        external.setExternalId("external-42");
+        external.setName("External soup");
+        external.setServings(1);
+        external.setInstructions(List.of("Blend"));
+        em.persist(external);
+        em.flush();
+        int id = external.getId();
+        em.clear();
+
+        assertFalse(repository.updatePersonal(owner, id, recipe("Changed")));
+        em.flush();
+        em.clear();
+        assertEquals("External soup", em.find(RecipeEntity.class, id).getName());
+    }
+
+    @Test
+    @Order(15)
+    void repeatedEditsKeepOtherRecipesAndDoNotAccumulateIngredients() {
+        int owner = saveUser("owner@example.test");
+        int id = savePersonalRecipe(owner, "Pasta");
+        int other = savePersonalRecipe(owner, "Soup");
+        var otherIds = ingredientIdsFor(other);
+        for (String name : List.of("First edit", "Second edit")) {
+            assertTrue(repository.updatePersonal(owner, id, recipe(name)));
+            em.flush();
+            em.clear();
+        }
+        assertEquals("Second edit", em.find(RecipeEntity.class, id).getName());
+        assertEquals(otherIds, ingredientIdsFor(other));
+        assertEquals(4L, countRows(IngredientEntity.class));
+    }
+
     private int savePersonalRecipe(int ownerId, String name) {
         int id = repository.createPersonal(ownerId, recipe(name)).orElseThrow();
         em.flush();

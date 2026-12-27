@@ -20,12 +20,8 @@ public class PersonalRecipeService {
     }
 
     public int create(Integer userId, CreateRecipeRequest request) {
-        if (userId == null || userId <= 0) {
-            throw loginRequired();
-        }
-        if (request.ingredients().stream().anyMatch(i -> !Double.isFinite(i.quantity()))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid ingredient quantity.");
-        }
+        validateUser(userId);
+        validateQuantities(request);
 
         var recipe = mapper.fromCreateRequest(request);
         try {
@@ -36,13 +32,25 @@ public class PersonalRecipeService {
         }
     }
 
+    public void update(Integer userId, int recipeId, CreateRecipeRequest request) {
+        validateUser(userId);
+        validateRecipeId(recipeId);
+        validateQuantities(request);
+
+        var recipe = mapper.fromCreateRequest(request);
+        try {
+            if (!repository.updatePersonal(userId, recipeId, recipe)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipe not found.");
+            }
+        } catch (DataAccessException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not update the recipe.", e);
+        }
+    }
+
     public void delete(Integer userId, int recipeId) {
-        if (userId == null || userId <= 0) {
-            throw loginRequired();
-        }
-        if (recipeId <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid recipe ID.");
-        }
+        validateUser(userId);
+        validateRecipeId(recipeId);
 
         try {
             if (!repository.deletePersonal(userId, recipeId)) {
@@ -51,6 +59,24 @@ public class PersonalRecipeService {
         } catch (DataAccessException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Could not delete the recipe.", e);
+        }
+    }
+
+    private void validateUser(Integer userId) {
+        if (userId == null || userId <= 0) {
+            throw loginRequired();
+        }
+    }
+
+    private void validateRecipeId(int recipeId) {
+        if (recipeId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid recipe ID.");
+        }
+    }
+
+    private void validateQuantities(CreateRecipeRequest request) {
+        if (request.ingredients().stream().anyMatch(i -> !Double.isFinite(i.quantity()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid ingredient quantity.");
         }
     }
 
