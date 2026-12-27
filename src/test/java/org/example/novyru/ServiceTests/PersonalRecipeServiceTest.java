@@ -1,0 +1,114 @@
+package org.example.novyru.ServiceTests;
+
+import org.example.novyru.Application.DTOs.CreateRecipeRequest;
+import org.example.novyru.Application.DTOs.CreateRecipeRequest.IngredientInput;
+import org.example.novyru.Application.Mappers.RecipeDtoMapper;
+import org.example.novyru.Application.Services.PersonalRecipeService;
+import org.example.novyru.Domain.Interfaces.Repositories.IRecipeRepository;
+import org.example.novyru.Domain.Models.Recipe;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.OptionalInt;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class PersonalRecipeServiceTest {
+
+    private final IRecipeRepository repository = mock(IRecipeRepository.class);
+    private final RecipeDtoMapper mapper = mock(RecipeDtoMapper.class);
+    private final PersonalRecipeService service = new PersonalRecipeService(repository, mapper);
+
+    private final CreateRecipeRequest request = requestWithQuantity(200.0);
+    private final Recipe recipe = new Recipe();
+
+    @Test
+    @Order(1)
+    void createsPersonalRecipeAndReturnsGeneratedId() {
+        when(mapper.fromCreateRequest(request)).thenReturn(recipe);
+        when(repository.createPersonal(7, recipe)).thenReturn(OptionalInt.of(42));
+
+        int id = service.create(7, request);
+
+        assertEquals(42, id);
+        verify(mapper).fromCreateRequest(request);
+        verify(repository).createPersonal(eq(7), same(recipe));
+    }
+
+    @ParameterizedTest
+    @Order(2)
+    @NullSource
+    @ValueSource(ints = {0, -1})
+    void rejectsMissingOrInvalidUserId(Integer userId) {
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.create(userId, request));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
+        assertEquals("Please log in.", error.getReason());
+        verifyNoInteractions(mapper, repository);
+    }
+
+    @ParameterizedTest
+    @Order(3)
+    @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+    void rejectsNonFiniteQuantityBeforeMapping(double quantity) {
+        var invalid = requestWithQuantity(quantity);
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.create(7, invalid));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        assertEquals("Invalid ingredient quantity.", error.getReason());
+        verifyNoInteractions(mapper, repository);
+    }
+
+    @Test
+    @Order(4)
+    void requiresLoginWhenUserNoLongerExists() {
+        when(mapper.fromCreateRequest(request)).thenReturn(recipe);
+        when(repository.createPersonal(7, recipe)).thenReturn(OptionalInt.empty());
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.create(7, request));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
+        assertEquals("Please log in.", error.getReason());
+        verify(repository).createPersonal(7, recipe);
+    }
+
+    @Test
+    @Order(5)
+    void translatesDatabaseFailureAndPreservesCause() {
+        var failure = new DataIntegrityViolationException("Database failure");
+        when(mapper.fromCreateRequest(request)).thenReturn(recipe);
+        when(repository.createPersonal(7, recipe)).thenThrow(failure);
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.create(7, request));
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, error.getStatusCode());
+        assertEquals("Could not save the recipe.", error.getReason());
+        assertSame(failure, error.getCause());
+    }
+
+    private CreateRecipeRequest requestWithQuantity(double quantity) {
+        return new CreateRecipeRequest(
+                "Pasta",
+                "Quick lunch",
+                "Easy",
+                List.of(
+                        new IngredientInput("Water", null, "L", 1.0),
+                        new IngredientInput("Pasta", null, "g", quantity)
+                ),
+                List.of("Boil water.", "Add pasta.")
+        );
+    }
+}
