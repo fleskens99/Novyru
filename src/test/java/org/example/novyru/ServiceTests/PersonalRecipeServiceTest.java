@@ -99,6 +99,60 @@ class PersonalRecipeServiceTest {
         assertSame(failure, error.getCause());
     }
 
+    @Test
+    @Order(6)
+    void deletesUsingSessionOwnerAndRecipeId() {
+        when(repository.deletePersonal(7, 42)).thenReturn(true);
+
+        service.delete(7, 42);
+
+        verify(repository).deletePersonal(7, 42);
+    }
+
+    @ParameterizedTest
+    @Order(7)
+    @NullSource
+    @ValueSource(ints = {0, -1})
+    void rejectsInvalidSession(Integer userId) {
+        var error = assertThrows(ResponseStatusException.class, () -> service.delete(userId, 42));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
+        verifyNoInteractions(repository);
+    }
+
+    @ParameterizedTest
+    @Order(8)
+    @ValueSource(ints = {0, -1})
+    void rejectsInvalidRecipeId(int recipeId) {
+        var error = assertThrows(ResponseStatusException.class, () -> service.delete(7, recipeId));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    @Order(9)
+    void returnsNotFoundWhenNothingWasDeleted() {
+        when(repository.deletePersonal(7, 42)).thenReturn(false);
+
+        var error = assertThrows(ResponseStatusException.class, () -> service.delete(7, 42));
+
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
+    }
+
+    @Test
+    @Order(10)
+    void translatesDatabaseFailure() {
+        var cause = new DataIntegrityViolationException("Database failure");
+        when(repository.deletePersonal(7, 42)).thenThrow(cause);
+
+        var error = assertThrows(ResponseStatusException.class, () -> service.delete(7, 42));
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, error.getStatusCode());
+        assertEquals("Could not delete the recipe.", error.getReason());
+        assertSame(cause, error.getCause());
+    }
+
     private CreateRecipeRequest requestWithQuantity(double quantity) {
         return new CreateRecipeRequest(
                 "Pasta",

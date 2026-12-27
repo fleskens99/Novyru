@@ -17,6 +17,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -24,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PersonalRecipeControllerTest {
 
     private static final String URL = "/api/recipes";
+    private static final String DELETE_URL = URL + "/{recipeId}";
     private static final String SESSION_KEY = "authenticatedUserId";
     private static final String BODY = """
             {
@@ -43,6 +45,7 @@ class PersonalRecipeControllerTest {
         mvc = MockMvcBuilders.standaloneSetup(new PersonalRecipeController(service)).build();
     }
 
+    // Create a personal recipe
     @Test
     @Order(1)
     void returnsCreatedIdAndPassesSessionUserAndBodyToService() throws Exception {
@@ -133,5 +136,77 @@ class PersonalRecipeControllerTest {
         mvc.perform(post(URL).sessionAttr(SESSION_KEY, 7)
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isInternalServerError());
+    }
+
+    // Delete a personal recipe
+    @Test
+    @Order(7)
+    void deletesRecipeForSessionUserAndReturnsNoContent() throws Exception {
+        mvc.perform(delete(DELETE_URL, 42).sessionAttr(SESSION_KEY, 7))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(service).delete(7, 42);
+    }
+
+    @Test
+    @Order(8)
+    void deleteWithoutSessionPassesNullAndReturnsUnauthorized() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED))
+                .when(service).delete(null, 42);
+
+        mvc.perform(delete(DELETE_URL, 42))
+                .andExpect(status().isUnauthorized());
+
+        verify(service).delete(null, 42);
+    }
+
+    @ParameterizedTest
+    @Order(9)
+    @ValueSource(ints = {0, -1})
+    void returnsBadRequestWhenServiceRejectsRecipeId(int recipeId) throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST))
+                .when(service).delete(7, recipeId);
+
+        mvc.perform(delete(DELETE_URL, recipeId).sessionAttr(SESSION_KEY, 7))
+                .andExpect(status().isBadRequest());
+
+        verify(service).delete(7, recipeId);
+    }
+
+    @Test
+    @Order(10)
+    void rejectsNonNumericRecipeIdBeforeCallingService() throws Exception {
+        mvc.perform(delete(DELETE_URL, "abc").sessionAttr(SESSION_KEY, 7))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @Order(11)
+    void returnsNotFoundWhenRecipeIsMissingOrBelongsToAnotherUser() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+                .when(service).delete(7, 42);
+
+        // A query parameter cannot override the logged-in user.
+        mvc.perform(delete(DELETE_URL, 42)
+                        .sessionAttr(SESSION_KEY, 7)
+                        .param("userId", "99"))
+                .andExpect(status().isNotFound());
+
+        verify(service).delete(7, 42);
+    }
+
+    @Test
+    @Order(12)
+    void returnsServerErrorWhenDeleteFails() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR))
+                .when(service).delete(7, 42);
+
+        mvc.perform(delete(DELETE_URL, 42).sessionAttr(SESSION_KEY, 7))
+                .andExpect(status().isInternalServerError());
+
+        verify(service).delete(7, 42);
     }
 }
