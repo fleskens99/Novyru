@@ -40,6 +40,23 @@ public class RecipeRepository implements IRecipeRepository {
     }
 
     @Override
+    @Transactional
+    public boolean deletePersonal(int userId, int recipeId) {
+
+        var cb = entityManager.getCriteriaBuilder();
+        var query = cb.createCriteriaDelete(RecipeEntity.class);
+        var recipe = query.from(RecipeEntity.class);
+
+        query.where(
+                cb.equal(recipe.get("id"), recipeId),
+                cb.equal(recipe.get("createdBy").get("id"), (long) userId),
+                cb.equal(recipe.get("source"), "USER")
+        );
+
+        return entityManager.createQuery(query).executeUpdate() == 1;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<Recipe> findCreatedRecipesByUserId(int userId) {
         var cb = entityManager.getCriteriaBuilder();

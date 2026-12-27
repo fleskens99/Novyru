@@ -10,6 +10,8 @@ public interface IRecipeRepository {
     // Empty when the session user no longer exists.
     OptionalInt createPersonal(int userId, Recipe recipe);
 
+    boolean deletePersonal(int userId, int recipeId);
+
     List<Recipe> findCreatedRecipesByUserId(int userId);
 
 }

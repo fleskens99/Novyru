@@ -36,6 +36,24 @@ public class PersonalRecipeService {
         }
     }
 
+    public void delete(Integer userId, int recipeId) {
+        if (userId == null || userId <= 0) {
+            throw loginRequired();
+        }
+        if (recipeId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid recipe ID.");
+        }
+
+        try {
+            if (!repository.deletePersonal(userId, recipeId)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipe not found.");
+            }
+        } catch (DataAccessException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not delete the recipe.", e);
+        }
+    }
+
     private ResponseStatusException loginRequired() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please log in.");
     }

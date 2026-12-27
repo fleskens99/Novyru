@@ -98,19 +98,8 @@ class RecipeRepositoryIntegrationTest {
         // Assert
         assertTrue(result.isEmpty());
 
-        assertTrue(
-                em.createQuery(
-                        "select r from RecipeEntity r",
-                        RecipeEntity.class
-                ).getResultList().isEmpty()
-        );
-
-        assertTrue(
-                em.createQuery(
-                        "select i from IngredientEntity i",
-                        IngredientEntity.class
-                ).getResultList().isEmpty()
-        );
+        assertEquals(0L, countRows(RecipeEntity.class));
+        assertEquals(0L, countRows(IngredientEntity.class));
     }
 
     // Only return recipes belonging to the correct user
@@ -165,6 +154,134 @@ class RecipeRepositoryIntegrationTest {
 
         // Assert
         assertTrue(recipes.isEmpty());
+    }
+
+    // Delete a personal recipe and its ingredients
+    @Test
+    @Order(5)
+    void ownerDeletesRecipeAndIngredientsButKeepsAccount() {
+        int ownerId = saveUser("owner@example.test");
+        int recipeId = savePersonalRecipe(ownerId, "Pasta");
+        var ingredientIds = ingredientIdsFor(recipeId);
+
+        boolean deleted = repository.deletePersonal(ownerId, recipeId);
+
+        // Bulk deletes bypass JPA's persistence context. Read fresh database state.
+        em.clear();
+        assertTrue(deleted);
+        assertNull(em.find(RecipeEntity.class, recipeId));
+        for (int ingredientId : ingredientIds) {
+            assertNull(em.find(IngredientEntity.class, ingredientId));
+        }
+        assertNotNull(em.find(UserEntity.class, (long) ownerId));
+        assertTrue(repository.findCreatedRecipesByUserId(ownerId).isEmpty());
+    }
+
+    @Test
+    @Order(6)
+    void deletesOnlyTheSelectedRecipe() {
+        int ownerId = saveUser("owner@example.test");
+        int otherId = saveUser("other@example.test");
+        int pastaId = savePersonalRecipe(ownerId, "Pasta");
+        int soupId = savePersonalRecipe(ownerId, "Soup");
+        int saladId = savePersonalRecipe(otherId, "Salad");
+        var soupIngredients = ingredientIdsFor(soupId);
+        var saladIngredients = ingredientIdsFor(saladId);
+
+        boolean deleted = repository.deletePersonal(ownerId, pastaId);
+
+        em.clear();
+        assertTrue(deleted);
+        assertNull(em.find(RecipeEntity.class, pastaId));
+        assertEquals(soupIngredients, ingredientIdsFor(soupId));
+        assertEquals(saladIngredients, ingredientIdsFor(saladId));
+    }
+
+    @Test
+    @Order(7)
+    void anotherUserCannotDeleteTheRecipe() {
+        int ownerId = saveUser("owner@example.test");
+        int otherId = saveUser("other@example.test");
+        int recipeId = savePersonalRecipe(ownerId, "Pasta");
+        var ingredientIds = ingredientIdsFor(recipeId);
+
+        boolean deleted = repository.deletePersonal(otherId, recipeId);
+
+        em.clear();
+        assertFalse(deleted);
+        assertEquals(ingredientIds, ingredientIdsFor(recipeId));
+    }
+
+    @Test
+    @Order(8)
+    void unknownRecipeReturnsFalseWithoutDeletingExistingRecipe() {
+        int ownerId = saveUser("owner@example.test");
+        int recipeId = savePersonalRecipe(ownerId, "Pasta");
+
+        boolean deleted = repository.deletePersonal(ownerId, Integer.MAX_VALUE);
+
+        em.clear();
+        assertFalse(deleted);
+        assertNotNull(em.find(RecipeEntity.class, recipeId));
+    }
+
+    @Test
+    @Order(9)
+    void deletingTheSameRecipeTwiceReturnsFalseTheSecondTime() {
+        int ownerId = saveUser("owner@example.test");
+        int recipeId = savePersonalRecipe(ownerId, "Pasta");
+
+        assertTrue(repository.deletePersonal(ownerId, recipeId));
+        assertFalse(repository.deletePersonal(ownerId, recipeId));
+
+        em.clear();
+        assertNull(em.find(RecipeEntity.class, recipeId));
+    }
+
+    @Test
+    @Order(10)
+    void cannotDeleteAnExternalRecipe() {
+        int userId = saveUser("owner@example.test");
+        var external = new RecipeEntity();
+        external.setName("External soup");
+        external.setSource("API");
+        external.setExternalId("external-42");
+        external.setServings(2);
+        external.setInstructions(List.of("Blend the soup."));
+        em.persist(external);
+        em.flush();
+        int recipeId = external.getId();
+        em.clear();
+
+        boolean deleted = repository.deletePersonal(userId, recipeId);
+
+        em.clear();
+        assertFalse(deleted);
+        RecipeEntity saved = em.find(RecipeEntity.class, recipeId);
+        assertNotNull(saved);
+        assertEquals("external-42", saved.getExternalId());
+    }
+
+    private int savePersonalRecipe(int ownerId, String name) {
+        int id = repository.createPersonal(ownerId, recipe(name)).orElseThrow();
+        em.flush();
+        em.clear();
+        return id;
+    }
+
+    private List<Integer> ingredientIdsFor(int recipeId) {
+        RecipeEntity saved = em.find(RecipeEntity.class, recipeId);
+        assertNotNull(saved);
+        assertEquals(2, saved.getIngredients().size());
+        return saved.getIngredients().stream().map(IngredientEntity::getId).toList();
+    }
+
+    private long countRows(Class<?> entityType) {
+        var cb = em.getCriteriaBuilder();
+        var query = cb.createQuery(Long.class);
+        var root = query.from(entityType);
+        query.select(cb.count(root));
+        return em.createQuery(query).getSingleResult();
     }
 
     // Helper method to create and save a test user
