@@ -2,6 +2,7 @@ package org.example.novyru.Infrastructure.Repositories;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.JoinType;
 import lombok.RequiredArgsConstructor;
 import org.example.novyru.Domain.Interfaces.Repositories.IRecipeRepository;
@@ -37,6 +38,42 @@ public class RecipeRepository implements IRecipeRepository {
         entity.setSource("USER");
         entityManager.persist(entity);
         return OptionalInt.of(entity.getId());
+    }
+
+    @Override
+    @Transactional
+    public boolean updatePersonal(int userId, int recipeId, Recipe changes) {
+        var cb = entityManager.getCriteriaBuilder();
+        var query = cb.createQuery(RecipeEntity.class);
+        var recipe = query.from(RecipeEntity.class);
+
+        query.select(recipe).where(
+                cb.equal(recipe.get("id"), recipeId),
+                cb.equal(recipe.get("createdBy").get("id"), (long) userId),
+                cb.equal(recipe.get("source"), "USER")
+        );
+
+        RecipeEntity saved = entityManager.createQuery(query)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getSingleResultOrNull();
+        if (saved == null) {
+            return false;
+        }
+
+        // Update the managed recipe without changing its ID, owner or source.
+        saved.setName(changes.getName());
+        saved.setDescription(changes.getDescription());
+        saved.setDifficulty(changes.getDifficulty());
+        saved.setMealType(changes.getMealType());
+        saved.setPrepTime(changes.getPrepTime());
+        saved.setServings(changes.getServings());
+        saved.setInstructions(changes.getInstructions());
+
+        // Keep Hibernate's collection so orphan removal deletes the previous rows.
+        var ingredients = saved.getIngredients();
+        ingredients.clear();
+        ingredients.addAll(recipeMapper.toEntity(changes).getIngredients());
+        return true;
     }
 
     @Override

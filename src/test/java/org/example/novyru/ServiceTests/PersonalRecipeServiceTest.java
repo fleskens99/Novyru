@@ -153,6 +153,78 @@ class PersonalRecipeServiceTest {
         assertSame(cause, error.getCause());
     }
 
+    // Edit a personal recipe
+    @Test
+    @Order(11)
+    void updatesTheMappedRecipeForTheSessionOwner() {
+        when(mapper.fromCreateRequest(request)).thenReturn(recipe);
+        when(repository.updatePersonal(7, 42, recipe)).thenReturn(true);
+
+        service.update(7, 42, request);
+
+        verify(repository).updatePersonal(eq(7), eq(42), same(recipe));
+    }
+
+    @ParameterizedTest
+    @Order(12)
+    @NullSource
+    @ValueSource(ints = {0, -1})
+    void rejectsEditWithoutValidSession(Integer userId) {
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.update(userId, 42, request));
+        assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
+        verifyNoInteractions(mapper, repository);
+    }
+
+    @ParameterizedTest
+    @Order(13)
+    @ValueSource(ints = {0, -1})
+    void rejectsEditWithInvalidId(int id) {
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.update(7, id, request));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verifyNoInteractions(mapper, repository);
+    }
+
+    @ParameterizedTest
+    @Order(14)
+    @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+    void rejectsNonFiniteQuantityOnEdit(double quantity) {
+        var invalid = requestWithQuantity(quantity);
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.update(7, 42, invalid));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verifyNoInteractions(mapper, repository);
+    }
+
+    @Test
+    @Order(15)
+    void unavailableRecipeReturnsNotFoundOnEdit() {
+        when(mapper.fromCreateRequest(request)).thenReturn(recipe);
+        when(repository.updatePersonal(7, 42, recipe)).thenReturn(false);
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.update(7, 42, request));
+
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
+        verify(repository).updatePersonal(7, 42, recipe);
+    }
+
+    @Test
+    @Order(16)
+    void translatesUpdateFailureAndPreservesCause() {
+        var cause = new DataIntegrityViolationException("Update failed");
+        when(mapper.fromCreateRequest(request)).thenReturn(recipe);
+        when(repository.updatePersonal(7, 42, recipe)).thenThrow(cause);
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.update(7, 42, request));
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, error.getStatusCode());
+        assertEquals("Could not update the recipe.", error.getReason());
+        assertSame(cause, error.getCause());
+    }
+
     private CreateRecipeRequest requestWithQuantity(double quantity) {
         return new CreateRecipeRequest(
                 "Pasta",

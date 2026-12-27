@@ -19,6 +19,15 @@ public class PersonalRecipeController {
 
     public record CreatedRecipe(int id) {}
 
+    @PutMapping(value = "/{recipeId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void update(
+            @SessionAttribute(name = "authenticatedUserId", required = false) Integer userId,
+            @PathVariable("recipeId") int recipeId,
+            @Valid @RequestBody CreateRecipeRequest request) {
+        service.update(userId, recipeId, request);
+    }
+
     @DeleteMapping("/{recipeId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(

@@ -118,4 +118,31 @@ class RecipeMappingTest {
         assertEquals(r, recipeMapper.toModel(recipeMapper.toEntity(r)));
         assertEquals(r, recipeDtoMapper.toModel(recipeDtoMapper.toDto(r)));
     }
+
+    @Test
+    void mapsEditableFieldsAndNestedIngredients() {
+        var ingredient = new CreateRecipeRequest.IngredientInput("Tomato", "Produce", "kg", 2.5);
+        var input = new CreateRecipeRequest("Soup", "Lunch", "Easy",
+                List.of(ingredient), List.of("Blend"), "Dinner", 12, 4);
+
+        Recipe mapped = recipeDtoMapper.fromCreateRequest(input);
+
+        assertEquals("Dinner", mapped.getMealType());
+        assertEquals(12, mapped.getPrepTime());
+        assertEquals(4, mapped.getServings());
+        assertEquals("Produce", mapped.getIngredients().getFirst().getCategory());
+        assertEquals(0, mapped.getId());
+    }
+
+    @Test
+    void fiveFieldCreateRequestStillDefaultsToOneServingAndZeroMinutes() {
+        var ingredient = new CreateRecipeRequest.IngredientInput("Egg", null, null, 1.0);
+        var input = new CreateRecipeRequest("Egg", null, "Easy", List.of(ingredient), List.of("Boil"));
+
+        Recipe mapped = recipeDtoMapper.fromCreateRequest(input);
+
+        assertEquals(1, mapped.getServings());
+        assertEquals(0, mapped.getPrepTime());
+    }
+
 }

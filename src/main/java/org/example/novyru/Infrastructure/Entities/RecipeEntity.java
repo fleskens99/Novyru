@@ -24,7 +24,7 @@ public class RecipeEntity {
     private String name;
     private String description;
 
-    @OneToMany(cascade = CascadeType.PERSIST)
+    @OneToMany(cascade = CascadeType.PERSIST, orphanRemoval = true)
     @OnDelete(action = OnDeleteAction.CASCADE)
     @JoinColumn(name = "recipe_id", nullable = false)
     @OrderBy("id ASC")
