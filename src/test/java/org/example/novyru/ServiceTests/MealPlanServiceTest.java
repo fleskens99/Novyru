@@ -2,6 +2,10 @@ package org.example.novyru.ServiceTests;
 
 import org.example.novyru.Application.Services.MealPlanService;
 import org.example.novyru.Domain.Interfaces.Repositories.IMealPlanRepository;
+import org.example.novyru.Domain.Models.MealPlan;
+import org.example.novyru.Domain.Models.MealPlan.MealType;
+import org.example.novyru.Domain.Models.MealPlan.RecipeSource;
+import org.example.novyru.Domain.Models.Recipe;
 import org.example.novyru.Domain.Models.SavedWeek;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -13,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -24,6 +29,50 @@ import static org.mockito.Mockito.*;
 class MealPlanServiceTest {
     private final IMealPlanRepository plans = mock(IMealPlanRepository.class);
     private final MealPlanService service = new MealPlanService(plans);
+
+    private static final LocalDate DATE = LocalDate.of(2027, 3, 28);
+
+    @Test
+    void returnsTheSavedEntryForEachRecipeSource() {
+        for (var source : RecipeSource.values()) {
+            var saved = new MealPlan(12, 1, new Recipe(), DATE, MealType.SNACK, 2);
+            when(plans.add(1, 7, source, DATE, MealType.SNACK)).thenReturn(Optional.of(saved));
+
+            assertSame(saved, service.add(1, 7, source, DATE, MealType.SNACK));
+            verify(plans).add(1, 7, source, DATE, MealType.SNACK);
+        }
+    }
+
+    @Test
+    void missingOrInaccessibleRecipeReturns404() {
+        when(plans.add(1, 7, RecipeSource.USER, DATE, MealType.LUNCH)).thenReturn(Optional.empty());
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.add(1, 7, RecipeSource.USER, DATE, MealType.LUNCH));
+
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void rejectsInvalidIdsBeforeSaving(int invalid) {
+        assertInvalid(invalid, 7, RecipeSource.USER, DATE, MealType.DINNER);
+        assertInvalid(1, invalid, RecipeSource.API, DATE, MealType.DINNER);
+    }
+
+    @Test
+    void requiresSourceDateAndMealTypeBeforeSaving() {
+        assertInvalid(1, 7, null, DATE, MealType.BREAKFAST);
+        assertInvalid(1, 7, RecipeSource.API, null, MealType.BREAKFAST);
+        assertInvalid(1, 7, RecipeSource.API, DATE, null);
+    }
+
+    private void assertInvalid(int userId, int recipeId, RecipeSource source, LocalDate date, MealType type) {
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.add(userId, recipeId, source, date, type));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verifyNoInteractions(plans);
+    }
 
     @Test
     void returnsWeeksWhenRepositoryCompletes() throws Exception {

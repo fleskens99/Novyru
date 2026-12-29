@@ -10,6 +10,16 @@ import java.time.LocalDate;
 @Table(name = "meal_plan")
 @Getter
 public class MealPlanEntity {
+    public MealPlanEntity() {}
+
+    public MealPlanEntity(org.example.novyru.Domain.Models.MealPlan meal, RecipeEntity recipe) {
+        this.userId = meal.userId();
+        this.recipe = recipe;
+        this.mealDate = meal.mealDate();
+        this.mealType = meal.mealType();
+        this.servings = meal.servings();
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;

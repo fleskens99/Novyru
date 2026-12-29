@@ -2,8 +2,11 @@ package org.example.novyru.ApiTests;
 
 import org.example.novyru.Application.Controllers.MealPlanController;
 import org.example.novyru.Application.DTOs.MealPlanDto;
+import org.example.novyru.Application.DTOs.RecipeDto;
 import org.example.novyru.Application.Mappers.MealPlanDtoMapper;
 import org.example.novyru.Application.Services.MealPlanService;
+import org.example.novyru.Domain.Models.MealPlan;
+import org.example.novyru.Domain.Models.Recipe;
 import org.example.novyru.Domain.Models.SavedWeek;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -30,6 +33,64 @@ class MealPlanControllerTest {
     private final MockMvc mvc = MockMvcBuilders
             .standaloneSetup(new MealPlanController(service, mapper))
             .setAsyncRequestTimeout(5000).build();
+
+    @Test
+    void ownerCanPostRecipeToMealPlan() throws Exception {
+        var date = LocalDate.of(2026, 12, 21);
+        var meal = new MealPlan(12, 500, new Recipe(),
+                date, MealPlan.MealType.DINNER, 2);
+        when(service.add(500, 7, MealPlan.RecipeSource.USER, date, MealPlan.MealType.DINNER))
+                .thenReturn(meal);
+        when(mapper.toEntry(meal)).thenReturn(new MealPlanDto.Entry(12, date.getDayOfWeek(),
+                "DINNER", new RecipeDto()));
+
+        mvc.perform(post(URL, 500).sessionAttr(SESSION, 500).contentType("application/json")
+                        .content("""
+                        {"recipeId":7,"source":"USER","mealDate":"2026-12-21","mealType":"DINNER"}
+                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(12));
+    }
+
+    private static final String FAVORITE = """
+            {"recipeId":7,"source":"API","mealDate":"2027-03-28","mealType":"SNACK"}
+            """;
+
+    @Test
+    void postingWithoutSessionReturns401() throws Exception {
+        mvc.perform(post(URL, 500).contentType("application/json").content(FAVORITE))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(service, mapper);
+    }
+
+    @Test
+    void invalidDateAndUnknownEnumsReturn400BeforeCallingService() throws Exception {
+        for (String invalid : List.of(FAVORITE.replace("2027-03-28", "not-a-date"),
+                FAVORITE.replace("SNACK", "BRUNCH"), FAVORITE.replace("API", "UNKNOWN"))) {
+            mvc.perform(post(URL, 500).sessionAttr(SESSION, 500)
+                            .contentType("application/json").content(invalid))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service, mapper);
+    }
+
+    @Test
+    void unavailableFavoriteReturns404WithoutMappingAnEntry() throws Exception {
+        when(service.add(500, 7, MealPlan.RecipeSource.API,
+                LocalDate.of(2027, 3, 28), MealPlan.MealType.SNACK))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+        mvc.perform(post(URL, 500).sessionAttr(SESSION, 500)
+                        .contentType("application/json").content(FAVORITE))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void cannotPostToAnotherUsersPlan() throws Exception {
+        mvc.perform(post(URL, 500).sessionAttr(SESSION, 501))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service, mapper);
+    }
 
     @Test
     void missingSessionReturns401WithoutLoadingData() throws Exception {
