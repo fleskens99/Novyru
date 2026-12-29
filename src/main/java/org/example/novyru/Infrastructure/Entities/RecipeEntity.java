@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -28,6 +29,7 @@ public class RecipeEntity {
     @OnDelete(action = OnDeleteAction.CASCADE)
     @JoinColumn(name = "recipe_id", nullable = false)
     @OrderBy("id ASC")
+    @BatchSize(size = 50)
     private List<IngredientEntity> ingredients;
 
     @JdbcTypeCode(SqlTypes.JSON)
