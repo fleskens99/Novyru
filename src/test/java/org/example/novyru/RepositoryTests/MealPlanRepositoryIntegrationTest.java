@@ -1,11 +1,12 @@
 package org.example.novyru.RepositoryTests;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.example.novyru.Domain.Interfaces.Repositories.IMealPlanRepository;
 import org.example.novyru.Domain.Models.Ingredient;
 import org.example.novyru.Domain.Models.MealPlan;
 import org.example.novyru.Domain.Models.SavedWeek;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
+import org.example.novyru.Infrastructure.Entities.FavoriteEntity;
 import org.example.novyru.Infrastructure.Entities.IngredientEntity;
 import org.example.novyru.Infrastructure.Entities.MealPlanEntity;
 import org.example.novyru.Infrastructure.Entities.RecipeEntity;
@@ -188,7 +189,91 @@ class MealPlanRepositoryIntegrationTest {
         return ingredient;
     }
 
-    // The two read-only entities expose getters only. Keep fixture setup in the test.
+    @Test
+    void addsFavoriteTwiceToOneNewWeek(@Autowired TransactionTemplate transactions)
+            throws Exception {
+        var monday = LocalDate.of(2026, 12, 21);
+        int userId = transactions.execute(status -> {
+            var owner = user("Robin");
+            int id = Math.toIntExact(owner.getId());
+            em.persist(new FavoriteEntity(id, 888,
+                    """
+                    {"id":888,"name":"Soup","servings":3,"instructions":["Stir"]}
+                    """));
+            return id;
+        });
+
+        var first = repository.add(userId, 888, MealPlan.RecipeSource.API,
+                monday.plusDays(6), MealPlan.MealType.DINNER).orElseThrow();
+        var second = repository.add(userId, 888, MealPlan.RecipeSource.API,
+                monday, MealPlan.MealType.LUNCH).orElseThrow();
+        var weeks = findWeeks(userId);
+        assertEquals(1, weeks.size());
+        assertEquals(monday, weeks.getFirst().weekStart());
+        assertEquals(List.of(first.id(), second.id()), ids(weeks.getFirst()));
+        var saved = weeks.getFirst().meals().getFirst();
+        assertEquals(888, saved.recipe().getId());
+        assertEquals(3, saved.servings());
+        assertEquals(monday.plusDays(6), saved.mealDate());
+        assertTrue(repository.add(otherId, 888, MealPlan.RecipeSource.API,
+                monday, MealPlan.MealType.LUNCH).isEmpty());
+    }
+
+    @Test
+    void sameNumericIdResolvesToDifferentRecipesAcrossWeekBoundary(@Autowired TransactionTemplate transactions) {
+        transactions.executeWithoutResult(status -> {
+            var sunday = LocalDate.of(2027, 3, 28);
+            em.persist(new FavoriteEntity(ownerId, appleId,
+                    """
+                    {"id":%d,"name":"Soup","instructions":["Stir"],"servings":0}
+                    """.formatted(appleId)));
+
+            var favorite = repository.add(ownerId, appleId, MealPlan.RecipeSource.API,
+                    sunday, MealPlan.MealType.DINNER).orElseThrow();
+            var personal = repository.add(ownerId, appleId, MealPlan.RecipeSource.USER,
+                    sunday.plusDays(1), MealPlan.MealType.BREAKFAST).orElseThrow();
+            em.flush();
+            em.clear();
+
+            var dinner = em.find(MealPlanEntity.class, favorite.id());
+            var breakfast = em.find(MealPlanEntity.class, personal.id());
+            assertEquals("Soup", dinner.getRecipe().getName());
+            assertEquals(1, dinner.getServings());
+            assertEquals("Apple", breakfast.getRecipe().getName());
+            assertNotEquals(dinner.getRecipe().getId(), breakfast.getRecipe().getId());
+            assertNotNull(em.find(SavedWeekEntity.class, new SavedWeekEntity.Key(ownerId, sunday.minusDays(6))));
+            assertNotNull(em.find(SavedWeekEntity.class, new SavedWeekEntity.Key(ownerId, sunday.plusDays(1))));
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
+    void missingFavoriteDoesNotCreateAnEmptyWeek(@Autowired TransactionTemplate transactions) {
+        transactions.executeWithoutResult(status -> {
+            var monday = LocalDate.of(2027, 3, 22);
+            assertTrue(repository.add(noWeeksId, 501, MealPlan.RecipeSource.API,
+                    monday, MealPlan.MealType.DINNER).isEmpty());
+            em.flush();
+            assertNull(em.find(SavedWeekEntity.class, new SavedWeekEntity.Key(noWeeksId, monday)));
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
+    void onlyOwnerCanAddPersonalRecipe(@Autowired TransactionTemplate transactions) {
+        transactions.executeWithoutResult(status -> {
+            var date = LocalDate.of(2026, 12, 23);
+            assertTrue(repository.add(otherId, appleId, MealPlan.RecipeSource.USER,
+                    date, MealPlan.MealType.SNACK).isEmpty());
+            var meal = repository.add(ownerId, appleId, MealPlan.RecipeSource.USER,
+                    date, MealPlan.MealType.SNACK).orElseThrow();
+            assertEquals(appleId, meal.recipe().getId());
+            assertEquals("Home", em.find(SavedWeekEntity.class,
+                    new SavedWeekEntity.Key(ownerId, date.minusDays(2))).getFolderName());
+            status.setRollbackOnly();
+        });
+    }
+
     private void week(int userId, LocalDate start, String name) {
         var week = new SavedWeekEntity();
         setField(week, "id", new SavedWeekEntity.Key(userId, start));

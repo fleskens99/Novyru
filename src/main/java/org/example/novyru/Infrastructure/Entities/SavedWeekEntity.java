@@ -19,6 +19,13 @@ public class SavedWeekEntity {
     public record Key(@Column(name = "user_id") int userId,
                       @Column(name = "week_start") LocalDate weekStart) implements Serializable {}
 
+    public SavedWeekEntity() {}
+
+    public SavedWeekEntity(Key id) {
+        this.id = id;
+        this.savedAt = Instant.now();
+    }
+
     @EmbeddedId
     private Key id;
 
